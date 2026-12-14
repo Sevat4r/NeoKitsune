@@ -1,0 +1,13 @@
+{
+  "itemGroup.neokitsune": "Example Mod Tab",
+  "block.neokitsune.example_block": "Example Block",
+  "item.neokitsune.example_item": "Example Item",
+
+  "neokitsune.configuration.title": "Neo Kitsune Configs",
+  "neokitsune.configuration.section.neokitsune.common.toml": "Neo Kitsune Configs",
+  "neokitsune.configuration.section.neokitsune.common.toml.title": "Neo Kitsune Configs",
+  "neokitsune.configuration.items": "Item List",
+  "neokitsune.configuration.logDirtBlock": "Log Dirt Block",
+  "neokitsune.configuration.magicNumberIntroduction": "Magic Number Text",
+  "neokitsune.configuration.magicNumber": "Magic Number"
+}
