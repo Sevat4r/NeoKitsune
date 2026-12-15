@@ -128,11 +128,6 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     }
 
     @Override
-    public boolean shouldShowName() {
-        return true;
-    }
-
-    @Override
     public boolean removeWhenFarAway(double distanceToClosestPlayer) {
         return false;
     }
@@ -161,5 +156,10 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.ownerUUID = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
+    }
+
+    @Override
+    public boolean isCustomNameVisible() {
+        return true;
     }
 }
