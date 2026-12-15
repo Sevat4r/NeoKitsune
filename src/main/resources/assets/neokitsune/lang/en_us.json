@@ -17,5 +17,8 @@
   "key.categories.neokitsune": "Neo Kitsune",
   "key.neokitsune.chat": "Talk to companion",
   "screen.neokitsune.chat.title": "Say something",
-  "message.neokitsune.no_listener": "No one nearby can hear you"
+  "message.neokitsune.no_listener": "No one nearby can hear you",
+  "screen.neokitsune.companion.health": "HP %s/%s",
+  "screen.neokitsune.companion.armor_shown": "Armor: shown",
+  "screen.neokitsune.companion.armor_hidden": "Armor: hidden"
 }

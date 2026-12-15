@@ -4,12 +4,15 @@ import com.sevatar.neokitsune.entity.client.KitsuneRenderer;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 import com.sevatar.neokitsune.NeoKitsune;
 import com.sevatar.neokitsune.entity.ModEntities;
+import com.sevatar.neokitsune.client.gui.CompanionScreen;
+import com.sevatar.neokitsune.menu.ModMenus;
 
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 
@@ -37,6 +40,11 @@ public class ModEvents {
         @SubscribeEvent
         public static void onRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(ModEntities.KITSUNE.get(), KitsuneRenderer::new);
+        }
+
+        @SubscribeEvent
+        public static void onMenuScreens(RegisterMenuScreensEvent event) {
+            event.register(ModMenus.COMPANION.get(), CompanionScreen::new);
         }
     }
 }

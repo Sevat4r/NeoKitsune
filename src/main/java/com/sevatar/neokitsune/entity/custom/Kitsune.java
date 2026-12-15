@@ -9,11 +9,27 @@ import javax.annotation.Nullable;
 
 import com.sevatar.neokitsune.ai.ChatSession;
 import com.sevatar.neokitsune.ai.Intent;
+import com.sevatar.neokitsune.menu.CompanionMenu;
 import com.sevatar.neokitsune.pack.KitsunePack;
 import com.sevatar.neokitsune.pack.PackManager;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Equipable;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -55,6 +71,12 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     @Nullable
     private String packName;
 
+    // 3x9 grid: storage plus a view onto the equipment slots (see CompanionInventory)
+    private final CompanionInventory inventory = new CompanionInventory(this);
+    // Natural regeneration: 1 HP every REGEN_INTERVAL ticks while hurt (server side)
+    private static final int REGEN_INTERVAL = 200; // 10 seconds, so a full heal takes over 3 minutes
+    private int regenTimer;
+
     // Conversation memory (not saved to disk)
     private final ChatSession chatSession = new ChatSession();
 
@@ -62,8 +84,52 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         return this.chatSession;
     }
 
+    private static final EntityDataAccessor<Boolean> ARMOR_VISIBLE =
+            SynchedEntityData.defineId(Kitsune.class, EntityDataSerializers.BOOLEAN);
+
     public Kitsune(EntityType<? extends Kitsune> type, Level level) {
         super(type, level);
+        // Equipment belongs to the player who gave it: always drop all of it, never pick up loot
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            this.setDropChance(slot, 2.0F);
+        }
+        this.setCanPickUpLoot(false);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(ARMOR_VISIBLE, true);
+    }
+
+    /** Whether worn armor is drawn. Armor protects either way. */
+    public boolean isArmorVisible() {
+        return this.entityData.get(ARMOR_VISIBLE);
+    }
+
+    public void setArmorVisible(boolean visible) {
+        this.entityData.set(ARMOR_VISIBLE, visible);
+    }
+
+    /** The armor slot an item is worn in, or null if it isn't armor. */
+    @Nullable
+    public static EquipmentSlot armorSlotFor(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return null;
+        }
+        Equipable equipable = Equipable.get(stack);
+        if (equipable != null && equipable.getEquipmentSlot().isArmor()) {
+            return equipable.getEquipmentSlot();
+        }
+        return null;
+    }
+
+    public CompanionInventory getInventory() {
+        return this.inventory;
+    }
+
+    public boolean isOwnedBy(Player player) {
+        return this.ownerUUID != null && this.ownerUUID.equals(player.getUUID());
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -145,13 +211,97 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResult.PASS;
         }
-        if (!this.level().isClientSide) {
-            // Right-click claims an unowned companion (ownership transfer comes later)
-            if (this.ownerUUID == null) {
-                this.ownerUUID = player.getUUID();
+        if (this.level().isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        // First right-click claims an unowned companion (ownership transfer comes later)
+        if (this.ownerUUID == null) {
+            this.ownerUUID = player.getUUID();
+            return InteractionResult.CONSUME;
+        }
+        if (!isOwnedBy(player)) {
+            return InteractionResult.PASS;
+        }
+        // Shift + right-click opens its inventory
+        if (player.isSecondaryUseActive()) {
+            player.openMenu(new SimpleMenuProvider(
+                    (id, playerInventory, p) -> CompanionMenu.server(id, playerInventory, this),
+                    Component.literal(getCharacterName())));
+            return InteractionResult.CONSUME;
+        }
+        // Right-click with food heals it like a wolf: 2 HP per point of nutrition, only when hurt
+        ItemStack held = player.getItemInHand(hand);
+        FoodProperties props = held.getFoodProperties(this);
+        if (props != null && !hasHarmfulEffect(props)) {
+            if (this.getHealth() >= this.getMaxHealth()) {
+                return InteractionResult.PASS;
+            }
+            ItemStack remainder = props.usingConvertsTo().map(ItemStack::copy).orElse(ItemStack.EMPTY);
+            // LivingEntity.eat plays the eating sound and shrinks the stack
+            this.eat(this.level(), player.hasInfiniteMaterials() ? held.copy() : held, props);
+            this.heal(2.0F * props.nutrition());
+            spawnParticles(ParticleTypes.HEART, 5, 0.3);
+            if (!remainder.isEmpty() && !player.hasInfiniteMaterials() && !player.getInventory().add(remainder)) {
+                player.drop(remainder, false);
+            }
+            return InteractionResult.CONSUME;
+        }
+        return InteractionResult.PASS;
+    }
+
+    // ---------------------------------------------------------------- health
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        if (!this.level().isClientSide && this.isAlive()) {
+            boolean regen = this.level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION);
+            if (regen && this.getHealth() < this.getMaxHealth()) {
+                if (++this.regenTimer >= REGEN_INTERVAL) {
+                    this.regenTimer = 0;
+                    this.heal(1.0F);
+                }
+            } else {
+                this.regenTimer = 0;
             }
         }
-        return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    private static boolean hasHarmfulEffect(FoodProperties props) {
+        return props.effects().stream().anyMatch(e ->
+                e.effect().getEffect().value().getCategory() == MobEffectCategory.HARMFUL);
+    }
+
+    @Override
+    protected void actuallyHurt(DamageSource source, float amount) {
+        float before = this.getHealth();
+        super.actuallyHurt(source, amount);
+        float lost = before - this.getHealth();
+        // Like a player hitting a mob: one dark heart per 2 HP lost
+        if (lost > 0.0F) {
+            spawnParticles(ParticleTypes.DAMAGE_INDICATOR, Math.max(1, Math.round(lost / 2.0F)), 0.1);
+        }
+    }
+
+    /** Server side: particles around the upper body, seen by everyone nearby. */
+    private void spawnParticles(SimpleParticleType type, int count, double spread) {
+        if (this.level() instanceof ServerLevel level) {
+            level.sendParticles(type, this.getX(), this.getY(0.7), this.getZ(), count, spread, 0.2, spread, 0.1);
+        }
+    }
+
+    @Override
+    protected void dropEquipment() {
+        super.dropEquipment();
+        // Storage only; equipment drops through Mob's drop chances (set to always)
+        for (int i = 0; i < this.inventory.getContainerSize(); i++) {
+            if (CompanionInventory.isStorage(i)) {
+                ItemStack stack = this.inventory.removeItemNoUpdate(i);
+                if (!stack.isEmpty()) {
+                    this.spawnAtLocation(stack);
+                }
+            }
+        }
     }
 
     // --------------------------------------------------------------- command
@@ -217,12 +367,18 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
             tag.putUUID("Owner", this.ownerUUID);
         }
         tag.putString("Command", this.command.name());
+        tag.put("Inventory", this.inventory.save(this.registryAccess()));
+        tag.putBoolean("ArmorVisible", this.isArmorVisible());
+        tag.putInt("RegenTimer", this.regenTimer);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.ownerUUID = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
+        this.inventory.load(tag.getList("Inventory", Tag.TAG_COMPOUND), this.registryAccess());
+        this.setArmorVisible(!tag.contains("ArmorVisible") || tag.getBoolean("ArmorVisible"));
+        this.regenTimer = tag.getInt("RegenTimer");
         try {
             this.command = Command.valueOf(tag.getString("Command").toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
