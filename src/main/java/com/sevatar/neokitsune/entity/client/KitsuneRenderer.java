@@ -1,7 +1,6 @@
 package com.sevatar.neokitsune.entity.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.sevatar.neokitsune.entity.client.SkinManager;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 import com.sevatar.neokitsune.pack.KitsunePack;
 
