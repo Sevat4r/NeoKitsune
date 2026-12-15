@@ -20,11 +20,14 @@ import net.neoforged.fml.loading.FMLPaths;
 
 public final class PackManager {
 
-    public static final String DEFAULT_ID = "default";
+     public static final String DEFAULT_ID = "default";
 
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final long MAX_FILE_BYTES = 64 * 1024;
-    private static final String[] DEFAULT_FILES = { "info.json", "prompt.txt" };
+    private static final String[] DEFAULT_FILES = { "info.json", "prompt.txt", "skin.png" };
+    private static final String DEFAULT_SKIN = "skin.png";
+    // Skin file names stay inside the pack folder: no slashes, only a plain .png name
+    private static final Pattern SKIN_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}\\.png");
     private static final String FALLBACK_PROMPT =
             "You are {name}, a friendly companion in Minecraft. Reply in one or two short sentences.";
 
@@ -74,7 +77,7 @@ public final class PackManager {
 
         // The default pack must always exist, even if its files were deleted or broken
         loaded.computeIfAbsent(DEFAULT_ID, id ->
-                new KitsunePack(id, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F));
+                new KitsunePack(id, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN));
 
         packs = Map.copyOf(loaded);
         generation.incrementAndGet();
@@ -83,7 +86,7 @@ public final class PackManager {
 
     public static KitsunePack defaultPack() {
         return packs.getOrDefault(DEFAULT_ID,
-                new KitsunePack(DEFAULT_ID, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F));
+                new KitsunePack(DEFAULT_ID, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN));
     }
 
     /** Pack by id, or the default pack if unknown. */
@@ -137,7 +140,13 @@ public final class PackManager {
 
         float scale = Math.max(0.5F, Math.min(2.0F, getFloat(json, "scale", 1.0F)));
 
-        return new KitsunePack(id, name, prompt, arms, scale);
+        String skin = getString(json, "skin", DEFAULT_SKIN);
+        if (!SKIN_PATTERN.matcher(skin).matches()) {
+            NeoKitsune.LOGGER.warn("Pack '{}' has an invalid skin file name '{}', using {}", id, skin, DEFAULT_SKIN);
+            skin = DEFAULT_SKIN;
+        }
+
+        return new KitsunePack(id, name, prompt, arms, scale, skin);
     }
 
     private static String readLimited(Path file) throws IOException {

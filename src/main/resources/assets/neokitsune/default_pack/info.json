@@ -1,8 +1,9 @@
 {
   "format_version": 1,
   "name": "Kitsune",
-  "arms": "wide",
+  "arms": "slim",
   "scale": 1.0,
   "author": "NeoKitsune",
-  "description": "Default companion"
+  "description": "Default companion",
+  "skin": "skin.png"
 }
