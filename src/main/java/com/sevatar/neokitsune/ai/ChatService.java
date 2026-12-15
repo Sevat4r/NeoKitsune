@@ -2,6 +2,7 @@ package com.sevatar.neokitsune.ai;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletionException;
 
 import javax.annotation.Nullable;
@@ -51,11 +52,7 @@ public final class ChatService {
 
         // Intent first, so the spoken reply can match what the Kitsune actually does
         IntentClassifier.classify(text).whenComplete((intent, error) -> server.execute(() -> {
-            String notice = IntentClassifier.takeNotice();
-            if (notice != null) {
-                player.sendSystemMessage(Component.literal("(intent detection disabled for this session: "
-                        + notice + ")").withStyle(ChatFormatting.GRAY));
-            }
+            showDisableNotice(player);
             if (kitsune.isRemoved()) {
                 session.setBusy(false);
                 return;
@@ -66,6 +63,79 @@ public final class ChatService {
             }
             sendChat(kitsune, player, text, note);
         }));
+    }
+
+    /**
+     * A message addressed to several companions ("everyone, stop"). The intent is classified once and
+     * applied to all of them; only the first (nearest) one replies, the others get a short status line.
+     * Must be called on the server thread, with the list sorted nearest first.
+     */
+    public static void handleGroup(List<Kitsune> kitsunes, ServerPlayer player, String playerText) {
+        MinecraftServer server = player.getServer();
+        if (server == null || kitsunes.isEmpty()) {
+            return;
+        }
+        Kitsune primary = kitsunes.get(0);
+
+        // Without intent detection there is no command to pass around
+        if (!IntentClassifier.isActive()) {
+            handle(primary, player, playerText);
+            return;
+        }
+
+        ChatSession session = primary.getChatSession();
+        String primaryName = primary.getCharacterName();
+        if (session.isBusy()) {
+            player.sendSystemMessage(Component.literal("<" + primaryName + "> ...")
+                    .withStyle(ChatFormatting.GRAY));
+            return;
+        }
+
+        String text = playerText.length() > MAX_INPUT_CHARS
+                ? playerText.substring(0, MAX_INPUT_CHARS)
+                : playerText;
+
+        session.setBusy(true);
+
+        IntentClassifier.classify(text).whenComplete((intent, error) -> server.execute(() -> {
+            showDisableNotice(player);
+            Intent applied = intent != null ? intent : Intent.NONE;
+
+            // The others obey even if they are busy replying to something else
+            List<String> others = new ArrayList<>();
+            for (int i = 1; i < kitsunes.size(); i++) {
+                Kitsune k = kitsunes.get(i);
+                if (k.isRemoved() || applied == Intent.NONE) {
+                    continue;
+                }
+                k.applyIntent(applied, player);
+                others.add(k.getCharacterName());
+                player.sendSystemMessage(Component.translatable(
+                        "message.neokitsune.group." + applied.name().toLowerCase(Locale.ROOT),
+                        k.getCharacterName()).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+            }
+            if (applied != Intent.NONE) {
+                NeoKitsune.LOGGER.debug("Group intent {} applied to {} companions", applied, others.size() + 1);
+            }
+
+            if (primary.isRemoved()) {
+                session.setBusy(false);
+                return;
+            }
+            String note = primary.applyIntent(applied, player);
+            if (note != null && !others.isEmpty()) {
+                note += " The other companions nearby (" + String.join(", ", others) + ") did the same.";
+            }
+            sendChat(primary, player, text, note);
+        }));
+    }
+
+    private static void showDisableNotice(ServerPlayer player) {
+        String notice = IntentClassifier.takeNotice();
+        if (notice != null) {
+            player.sendSystemMessage(Component.literal("(intent detection disabled for this session: "
+                    + notice + ")").withStyle(ChatFormatting.GRAY));
+        }
     }
 
     /** Asks the chat model for a reply and delivers it. Expects the session to be marked busy. */
@@ -119,6 +189,12 @@ public final class ChatService {
 
     /** Vanilla "<name> whispers to you: <text>" style, only for the speaker. */
     public static Component whisperFrom(String name, String text) {
+        return Component.translatable("commands.message.display.incoming", name, text)
+                .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
+    }
+
+    /** Same, with a translatable or styled message (e.g. fixed lines that skip the language model). */
+    public static Component whisperFrom(String name, Component text) {
         return Component.translatable("commands.message.display.incoming", name, text)
                 .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
     }

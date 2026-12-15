@@ -41,6 +41,17 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.TargetGoal;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.server.level.ServerPlayer;
+import com.sevatar.neokitsune.ai.ChatService;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
@@ -76,6 +87,12 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     // Natural regeneration: 1 HP every REGEN_INTERVAL ticks while hurt (server side)
     private static final int REGEN_INTERVAL = 200; // 10 seconds, so a full heal takes over 3 minutes
     private int regenTimer;
+
+    // Low-health call for help: fires when health drops below the threshold, at most once per cooldown
+    private static final float LOW_HEALTH_FRACTION = 0.3F;
+    private static final int LOW_HEALTH_COOLDOWN = 20 * 20; // 20 seconds
+    private static final int LOW_HEALTH_LINES = 4; // message.neokitsune.low_health.0 .. 3
+    private long lastLowHealthWhisper = -LOW_HEALTH_COOLDOWN;
 
     // Conversation memory (not saved to disk)
     private final ChatSession chatSession = new ChatSession();
@@ -135,12 +152,15 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0)
-                .add(Attributes.MOVEMENT_SPEED, 0.3);
+                .add(Attributes.MOVEMENT_SPEED, 0.3)
+                // Bare-handed damage; a held weapon adds its own attack damage modifier on top
+                .add(Attributes.ATTACK_DAMAGE, 2.0);
     }
 
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.2, true));
         this.goalSelector.addGoal(2, new FollowOwnerGoal(this, 1.0, 3.0F, 2.0F));
         // Only wanders when it has no order
         this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8) {
@@ -156,6 +176,69 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         });
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+
+        this.targetSelector.addGoal(1, new DefendOwnerGoal(this));
+        this.targetSelector.addGoal(2, new AssistOwnerGoal(this));
+        this.targetSelector.addGoal(3, new HurtByTargetGoal(this));
+        // Seeks out hostile mobs only when armed and not told to stay
+        this.targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Mob.class, 10, true, false,
+                this::isHuntable) {
+            @Override
+            public boolean canUse() {
+                return Kitsune.this.command != Command.STAY
+                        && !Kitsune.this.getMainHandItem().isEmpty()
+                        && super.canUse();
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- combat
+
+    /** Hostile mobs worth hunting. Creepers explode and neutral mobs are best left alone. */
+    private boolean isHuntable(LivingEntity target) {
+        return target instanceof Enemy
+                && !(target instanceof Creeper)
+                && !(target instanceof NeutralMob);
+    }
+
+    /** Never fights its owner or the owner's other companions. */
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        if (this.ownerUUID != null) {
+            if (this.ownerUUID.equals(target.getUUID())) {
+                return false;
+            }
+            if (target instanceof Kitsune other && this.ownerUUID.equals(other.ownerUUID)) {
+                return false;
+            }
+        }
+        return super.canAttack(target);
+    }
+
+    @Override
+    public boolean isAlliedTo(Entity other) {
+        if (this.ownerUUID != null) {
+            if (this.ownerUUID.equals(other.getUUID())) {
+                return true;
+            }
+            if (other instanceof Kitsune k && this.ownerUUID.equals(k.ownerUUID)) {
+                return true;
+            }
+        }
+        return super.isAlliedTo(other);
+    }
+
+    /** Hits with the main hand item: its damage and enchantments apply and it wears down like a player's. */
+    @Override
+    public boolean doHurtTarget(Entity target) {
+        boolean hit = super.doHurtTarget(target);
+        ItemStack weapon = this.getMainHandItem();
+        if (hit && !weapon.isEmpty() && target instanceof LivingEntity living) {
+            if (weapon.getItem().hurtEnemy(weapon, living, this)) {
+                weapon.getItem().postHurtEnemy(weapon, living, this);
+            }
+        }
+        return hit;
     }
 
     // ------------------------------------------------------------------ pack
@@ -280,7 +363,24 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         // Like a player hitting a mob: one dark heart per 2 HP lost
         if (lost > 0.0F) {
             spawnParticles(ParticleTypes.DAMAGE_INDICATOR, Math.max(1, Math.round(lost / 2.0F)), 0.1);
+            if (this.isAlive() && this.getHealth() <= this.getMaxHealth() * LOW_HEALTH_FRACTION) {
+                whisperLowHealth();
+            }
         }
+    }
+
+    /** A fixed line to the owner, no language model involved, so it arrives instantly. */
+    private void whisperLowHealth() {
+        long now = this.level().getGameTime();
+        if (now - this.lastLowHealthWhisper < LOW_HEALTH_COOLDOWN) {
+            return;
+        }
+        if (!(this.getOwner() instanceof ServerPlayer owner)) {
+            return;
+        }
+        this.lastLowHealthWhisper = now;
+        String key = "message.neokitsune.low_health." + this.random.nextInt(LOW_HEALTH_LINES);
+        owner.sendSystemMessage(ChatService.whisperFrom(getCharacterName(), Component.translatable(key)));
     }
 
     /** Server side: particles around the upper body, seen by everyone nearby. */
@@ -392,6 +492,74 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     }
 
     // ------------------------------------------------------------------ goals
+
+    /** Attacks whatever hurt the owner (vanilla OwnerHurtByTargetGoal only works on TamableAnimal). */
+    static class DefendOwnerGoal extends TargetGoal {
+        private final Kitsune kitsune;
+        private LivingEntity attacker;
+        private int timestamp;
+
+        DefendOwnerGoal(Kitsune kitsune) {
+            super(kitsune, false);
+            this.kitsune = kitsune;
+            this.setFlags(EnumSet.of(Goal.Flag.TARGET));
+        }
+
+        @Override
+        public boolean canUse() {
+            LivingEntity owner = this.kitsune.getOwner();
+            if (owner == null) {
+                return false;
+            }
+            this.attacker = owner.getLastHurtByMob();
+            return owner.getLastHurtByMobTimestamp() != this.timestamp
+                    && this.canAttack(this.attacker, TargetingConditions.DEFAULT);
+        }
+
+        @Override
+        public void start() {
+            this.mob.setTarget(this.attacker);
+            LivingEntity owner = this.kitsune.getOwner();
+            if (owner != null) {
+                this.timestamp = owner.getLastHurtByMobTimestamp();
+            }
+            super.start();
+        }
+    }
+
+    /** Attacks whatever the owner hits (vanilla OwnerHurtTargetGoal only works on TamableAnimal). */
+    static class AssistOwnerGoal extends TargetGoal {
+        private final Kitsune kitsune;
+        private LivingEntity victim;
+        private int timestamp;
+
+        AssistOwnerGoal(Kitsune kitsune) {
+            super(kitsune, false);
+            this.kitsune = kitsune;
+            this.setFlags(EnumSet.of(Goal.Flag.TARGET));
+        }
+
+        @Override
+        public boolean canUse() {
+            LivingEntity owner = this.kitsune.getOwner();
+            if (owner == null) {
+                return false;
+            }
+            this.victim = owner.getLastHurtMob();
+            return owner.getLastHurtMobTimestamp() != this.timestamp
+                    && this.canAttack(this.victim, TargetingConditions.DEFAULT);
+        }
+
+        @Override
+        public void start() {
+            this.mob.setTarget(this.victim);
+            LivingEntity owner = this.kitsune.getOwner();
+            if (owner != null) {
+                this.timestamp = owner.getLastHurtMobTimestamp();
+            }
+            super.start();
+        }
+    }
 
     /** Simplified vanilla FollowOwnerGoal (which only works on TamableAnimal). */
     static class FollowOwnerGoal extends Goal {

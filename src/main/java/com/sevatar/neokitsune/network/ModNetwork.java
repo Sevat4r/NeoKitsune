@@ -1,5 +1,7 @@
 package com.sevatar.neokitsune.network;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -22,6 +24,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 @EventBusSubscriber(modid = NeoKitsune.MODID)
 public final class ModNetwork {
 
+    // Whole-phrase, case-insensitive; same ASCII word boundaries as mentions()
+    private static final Pattern GROUP_ADDRESS = Pattern.compile(
+            "(?<![A-Za-z0-9])(everyone|everybody|all of you|you all|y'all)(?![A-Za-z0-9])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     private ModNetwork() {
     }
 
@@ -41,6 +48,14 @@ public final class ModNetwork {
             if (text.isEmpty()) {
                 return;
             }
+            if (isGroupAddress(text)) {
+                List<Kitsune> all = findOwnedInRange(player);
+                if (all.size() >= 2) {
+                    player.sendSystemMessage(ChatService.whisperTo("everyone", text));
+                    ChatService.handleGroup(all, player, text);
+                    return;
+                }
+            }
             Kitsune target = findTarget(player, text);
             if (target == null) {
                 player.sendSystemMessage(Component.translatable("message.neokitsune.no_listener")
@@ -58,26 +73,32 @@ public final class ModNetwork {
      */
     @Nullable
     private static Kitsune findTarget(ServerPlayer player, String text) {
+        List<Kitsune> candidates = findOwnedInRange(player);
+        // Sorted nearest first, so the first match is the nearest one
+        for (Kitsune k : candidates) {
+            if (mentions(text, k.getCharacterName())) {
+                return k;
+            }
+        }
+        return candidates.isEmpty() ? null : candidates.get(0);
+    }
+
+    /** The player's own living companions within chat range, nearest first. */
+    private static List<Kitsune> findOwnedInRange(ServerPlayer player) {
         double range = Config.CHAT_RANGE.get();
         double rangeSqr = range * range;
 
-        List<Kitsune> candidates = player.level().getEntitiesOfClass(
+        List<Kitsune> candidates = new ArrayList<>(player.level().getEntitiesOfClass(
                 Kitsune.class,
                 player.getBoundingBox().inflate(range),
-                k -> k.isAlive() && k.distanceToSqr(player) <= rangeSqr && isOwner(k, player));
+                k -> k.isAlive() && k.distanceToSqr(player) <= rangeSqr && isOwner(k, player)));
+        candidates.sort(Comparator.comparingDouble(k -> k.distanceToSqr(player)));
+        return candidates;
+    }
 
-        Kitsune nearestMentioned = null;
-        Kitsune nearest = null;
-        for (Kitsune k : candidates) {
-            if (nearest == null || k.distanceToSqr(player) < nearest.distanceToSqr(player)) {
-                nearest = k;
-            }
-            if (mentions(text, k.getCharacterName())
-                    && (nearestMentioned == null || k.distanceToSqr(player) < nearestMentioned.distanceToSqr(player))) {
-                nearestMentioned = k;
-            }
-        }
-        return nearestMentioned != null ? nearestMentioned : nearest;
+    /** "everyone, stop", "all of you follow me", ... */
+    private static boolean isGroupAddress(String text) {
+        return GROUP_ADDRESS.matcher(text).find();
     }
 
     /** Only owners can talk for now; ownership transfer comes later. */

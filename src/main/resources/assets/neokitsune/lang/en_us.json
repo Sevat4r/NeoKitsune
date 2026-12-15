@@ -18,6 +18,13 @@
   "key.neokitsune.chat": "Talk to companion",
   "screen.neokitsune.chat.title": "Say something",
   "message.neokitsune.no_listener": "No one nearby can hear you",
+  "message.neokitsune.group.follow": "%s starts following you",
+  "message.neokitsune.group.stay": "%s stays put",
+  "message.neokitsune.group.stop": "%s stops what they're doing",
+  "message.neokitsune.low_health.0": "I'm hurt... please help me!",
+  "message.neokitsune.low_health.1": "I can't take much more of this...",
+  "message.neokitsune.low_health.2": "Help! I'm badly wounded!",
+  "message.neokitsune.low_health.3": "I need food... or healing... anything...",
   "screen.neokitsune.companion.health": "HP %s/%s",
   "screen.neokitsune.companion.armor_shown": "Armor: shown",
   "screen.neokitsune.companion.armor_hidden": "Armor: hidden"

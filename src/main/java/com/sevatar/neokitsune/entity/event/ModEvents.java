@@ -15,6 +15,12 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.monster.Monster;
 
 public class ModEvents {
 
@@ -24,6 +30,38 @@ public class ModEvents {
         @SubscribeEvent
         public static void onAttributes(EntityAttributeCreationEvent event) {
             event.put(ModEntities.KITSUNE.get(), Kitsune.createAttributes().build());
+        }
+
+        /**
+         * Hostile mobs go after Kitsunes too, but always prefer a player: the Kitsune goal sits one
+         * priority below the mob's own player goal, so a mob chasing a Kitsune switches to a player
+         * as soon as it spots one. Mobs that don't hunt players on their own leave Kitsunes alone too
+         * (they still fight back when hit).
+         */
+        @SubscribeEvent
+        public static void onEntityJoin(EntityJoinLevelEvent event) {
+            if (event.getLevel().isClientSide()) {
+                return;
+            }
+            // Neutral mobs (endermen, zombified piglins, ...) only fight back when provoked
+            if (!(event.getEntity() instanceof Monster monster) || monster instanceof NeutralMob) {
+                return;
+            }
+            int playerPriority = Integer.MAX_VALUE;
+            for (WrappedGoal wrapped : monster.targetSelector.getAvailableGoals()) {
+                if (wrapped.getGoal() instanceof NearestAttackableTargetGoal<?> goal) {
+                    if (goal.targetType == Kitsune.class) {
+                        return; // Already added (entity re-joined after a dimension change)
+                    }
+                    if (Player.class.isAssignableFrom(goal.targetType)) {
+                        playerPriority = Math.min(playerPriority, wrapped.getPriority());
+                    }
+                }
+            }
+            if (playerPriority != Integer.MAX_VALUE) {
+                monster.targetSelector.addGoal(playerPriority + 1,
+                        new NearestAttackableTargetGoal<>(monster, Kitsune.class, true));
+            }
         }
 
         @SubscribeEvent
