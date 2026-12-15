@@ -13,7 +13,6 @@ import com.sevatar.neokitsune.entity.custom.Kitsune;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ChatService {
@@ -114,25 +113,20 @@ public final class ChatService {
                 return;
             }
             session.addExchange(text, cleaned);
-            deliver(kitsune, player, Component.literal("<" + name + "> " + cleaned));
+            player.sendSystemMessage(whisperFrom(name, cleaned));
         }));
     }
 
-    /** Sends the reply to the speaker and to every other player near the Kitsune in the same level. */
-    private static void deliver(Kitsune kitsune, ServerPlayer speaker, Component message) {
-        if (speaker.isAlive() && !speaker.hasDisconnected()) {
-            speaker.sendSystemMessage(message);
-        }
-        if (!(kitsune.level() instanceof ServerLevel level)) {
-            return;
-        }
-        double range = Config.CHAT_RANGE.get();
-        double rangeSqr = range * range;
-        for (ServerPlayer other : level.players()) {
-            if (other != speaker && other.distanceToSqr(kitsune) <= rangeSqr) {
-                other.sendSystemMessage(message);
-            }
-        }
+    /** Vanilla "<name> whispers to you: <text>" style, only for the speaker. */
+    public static Component whisperFrom(String name, String text) {
+        return Component.translatable("commands.message.display.incoming", name, text)
+                .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
+    }
+
+    /** Vanilla "You whisper to <name>: <text>" style, echoing what the player said. */
+    public static Component whisperTo(String name, String text) {
+        return Component.translatable("commands.message.display.outgoing", name, text)
+                .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
     }
 
     private static String describe(Throwable cause) {

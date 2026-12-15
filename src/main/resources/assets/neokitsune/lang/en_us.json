@@ -11,8 +11,11 @@
   "neokitsune.configuration.timeoutSeconds": "Timeout (seconds)",
   "neokitsune.configuration.maxHistoryMessages": "Max History Messages",
   "neokitsune.configuration.chatRange": "Chat Range",
-  "neokitsune.configuration.requireNameMention": "Require Name Mention",
   "neokitsune.configuration.maxReplyChars": "Max Reply Characters",
   "entity.neokitsune.kitsune": "Kitsune",
-  "item.neokitsune.kitsune_spawn_egg": "Kitsune Spawn Egg"
+  "item.neokitsune.kitsune_spawn_egg": "Kitsune Spawn Egg",
+  "key.categories.neokitsune": "Neo Kitsune",
+  "key.neokitsune.chat": "Talk to companion",
+  "screen.neokitsune.chat.title": "Say something",
+  "message.neokitsune.no_listener": "No one nearby can hear you"
 }

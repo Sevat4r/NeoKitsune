@@ -41,13 +41,8 @@ public class Config {
             .defineInRange("maxHistoryMessages", 8, 0, 50);
 
     public static final ModConfigSpec.DoubleValue CHAT_RANGE = BUILDER
-            .comment("How close (in blocks) you must be for a Kitsune to hear your chat messages")
+            .comment("How close (in blocks) a companion must be to hear you")
             .defineInRange("chatRange", 16.0, 2.0, 64.0);
-
-    public static final ModConfigSpec.BooleanValue REQUIRE_NAME_MENTION = BUILDER
-            .comment("If true, a Kitsune only replies when its name appears in your message. "
-                    + "If false, the nearest one replies to everything")
-            .define("requireNameMention", true);
 
     public static final ModConfigSpec.IntValue MAX_REPLY_CHARS = BUILDER
             .comment("Replies longer than this are cut off")

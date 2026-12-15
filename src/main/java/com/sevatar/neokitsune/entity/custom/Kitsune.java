@@ -146,11 +146,10 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
             return InteractionResult.PASS;
         }
         if (!this.level().isClientSide) {
+            // Right-click claims an unowned companion (ownership transfer comes later)
             if (this.ownerUUID == null) {
                 this.ownerUUID = player.getUUID();
             }
-            // TODO: replace with the async LLM chat call using buildSystemPrompt()
-            player.sendSystemMessage(Component.literal("<" + getCharacterName() + "> Hello, Master!"));
         }
         return InteractionResult.sidedSuccess(this.level().isClientSide);
     }
@@ -177,9 +176,6 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         String ownerName = speaker.getName().getString();
         switch (intent) {
             case FOLLOW -> {
-                if (this.ownerUUID == null) {
-                    this.ownerUUID = speaker.getUUID();
-                }
                 setCommand(Command.FOLLOW);
                 return "You have just started following " + ownerName + " wherever they go.";
             }
