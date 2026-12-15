@@ -6,7 +6,10 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
@@ -20,7 +23,7 @@ import net.neoforged.fml.loading.FMLPaths;
 
 public final class PackManager {
 
-     public static final String DEFAULT_ID = "default";
+    public static final String DEFAULT_ID = "default";
 
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final long MAX_FILE_BYTES = 64 * 1024;
@@ -84,6 +87,11 @@ public final class PackManager {
         NeoKitsune.LOGGER.info("Loaded {} kitsune pack(s): {}", packs.size(), packs.keySet());
     }
 
+    /** Ids of the currently loaded packs, sorted. */
+    public static Set<String> ids() {
+        return new TreeSet<>(packs.keySet());
+    }
+
     public static KitsunePack defaultPack() {
         return packs.getOrDefault(DEFAULT_ID,
                 new KitsunePack(DEFAULT_ID, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN));
@@ -109,7 +117,7 @@ public final class PackManager {
         if (name == null) {
             return null;
         }
-        String id = name.trim().toLowerCase().replaceAll("\\s+", "_");
+        String id = name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", "_");
         return ID_PATTERN.matcher(id).matches() ? id : null;
     }
 

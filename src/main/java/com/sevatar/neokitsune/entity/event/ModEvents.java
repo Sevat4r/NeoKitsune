@@ -16,7 +16,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 public class ModEvents {
 
     // Common: runs on both client and server
-    @EventBusSubscriber(modid = NeoKitsune.MODID, bus = EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid = NeoKitsune.MODID)
     public static class Common {
         @SubscribeEvent
         public static void onAttributes(EntityAttributeCreationEvent event) {
@@ -32,7 +32,7 @@ public class ModEvents {
     }
 
     // Client only: renderers don't exist on a dedicated server
-    @EventBusSubscriber(modid = NeoKitsune.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+    @EventBusSubscriber(modid = NeoKitsune.MODID, value = Dist.CLIENT)
     public static class Client {
         @SubscribeEvent
         public static void onRenderers(EntityRenderersEvent.RegisterRenderers event) {

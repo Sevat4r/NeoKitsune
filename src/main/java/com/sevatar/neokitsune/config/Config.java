@@ -14,6 +14,11 @@ public class Config {
             .comment("Model name sent in the request")
             .define("model", "qwen3-vl-4b-instruct");
 
+    public static final ModConfigSpec.ConfigValue<String> INTENT_MODEL = BUILDER
+            .comment("Model used to detect commands (follow/stay/stop) in chat. Empty = disabled. "
+                    + "Uses the same apiUrl and apiKey")
+            .define("intentModel", "");
+
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Optional API key. Leave empty for LM Studio")
             .define("apiKey", "");
@@ -31,7 +36,8 @@ public class Config {
             .defineInRange("timeoutSeconds", 30, 1, 300);
 
     public static final ModConfigSpec.IntValue MAX_HISTORY_MESSAGES = BUILDER
-            .comment("How many recent messages are sent as conversation memory")
+            .comment("How many recent messages are sent as conversation memory. "
+                    + "Stored as user+reply pairs, so odd values round down (1 = no memory)")
             .defineInRange("maxHistoryMessages", 8, 0, 50);
 
     public static final ModConfigSpec.DoubleValue CHAT_RANGE = BUILDER

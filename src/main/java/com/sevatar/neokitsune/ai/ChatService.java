@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 
+import javax.annotation.Nullable;
+
 import com.sevatar.neokitsune.config.Config;
 import com.sevatar.neokitsune.NeoKitsune;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
@@ -11,6 +13,7 @@ import com.sevatar.neokitsune.entity.custom.Kitsune;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ChatService {
@@ -40,13 +43,52 @@ public final class ChatService {
                 ? playerText.substring(0, MAX_INPUT_CHARS)
                 : playerText;
 
+        session.setBusy(true);
+
+        if (!IntentClassifier.isActive()) {
+            sendChat(kitsune, player, text, null);
+            return;
+        }
+
+        // Intent first, so the spoken reply can match what the Kitsune actually does
+        IntentClassifier.classify(text).whenComplete((intent, error) -> server.execute(() -> {
+            String notice = IntentClassifier.takeNotice();
+            if (notice != null) {
+                player.sendSystemMessage(Component.literal("(intent detection disabled for this session: "
+                        + notice + ")").withStyle(ChatFormatting.GRAY));
+            }
+            if (kitsune.isRemoved()) {
+                session.setBusy(false);
+                return;
+            }
+            String note = intent != null ? kitsune.applyIntent(intent, player) : null;
+            if (intent != null && intent != Intent.NONE) {
+                NeoKitsune.LOGGER.debug("Intent {} -> {} is now {}", intent, name, kitsune.getCommand());
+            }
+            sendChat(kitsune, player, text, note);
+        }));
+    }
+
+    /** Asks the chat model for a reply and delivers it. Expects the session to be marked busy. */
+    private static void sendChat(Kitsune kitsune, ServerPlayer player, String text, @Nullable String note) {
+        MinecraftServer server = player.getServer();
+        ChatSession session = kitsune.getChatSession();
+        String name = kitsune.getCharacterName();
+        if (server == null) {
+            session.setBusy(false);
+            return;
+        }
+
+        String systemPrompt = kitsune.buildSystemPrompt();
+        if (note != null) {
+            systemPrompt += "\n\n(" + note + " Mention it naturally in your reply.)";
+        }
+
         // Static part first (personality), then history, then the new message
         List<ChatMessage> request = new ArrayList<>();
-        request.add(new ChatMessage("system", kitsune.buildSystemPrompt()));
+        request.add(new ChatMessage("system", systemPrompt));
         request.addAll(session.snapshot());
         request.add(new ChatMessage("user", text));
-
-        session.setBusy(true);
 
         LlmClient.chat(request).whenComplete((reply, error) -> server.execute(() -> {
             session.setBusy(false);
@@ -57,7 +99,7 @@ public final class ChatService {
                         : error;
                 NeoKitsune.LOGGER.error("LLM request failed", cause);
                 player.sendSystemMessage(Component.literal("<" + name + "> (could not reach the language model: "
-                        + cause.getClass().getSimpleName() + ")").withStyle(ChatFormatting.RED));
+                        + describe(cause) + ")").withStyle(ChatFormatting.RED));
                 return;
             }
 
@@ -67,18 +109,46 @@ public final class ChatService {
                 return;
             }
 
-            session.addExchange(text, cleaned);
-
             // The entity may have died or unloaded while we waited
-            if (!kitsune.isRemoved()) {
-                server.getPlayerList().broadcastSystemMessage(Component.literal("<" + name + "> " + cleaned), false);
+            if (kitsune.isRemoved()) {
+                return;
             }
+            session.addExchange(text, cleaned);
+            deliver(kitsune, player, Component.literal("<" + name + "> " + cleaned));
         }));
+    }
+
+    /** Sends the reply to the speaker and to every other player near the Kitsune in the same level. */
+    private static void deliver(Kitsune kitsune, ServerPlayer speaker, Component message) {
+        if (speaker.isAlive() && !speaker.hasDisconnected()) {
+            speaker.sendSystemMessage(message);
+        }
+        if (!(kitsune.level() instanceof ServerLevel level)) {
+            return;
+        }
+        double range = Config.CHAT_RANGE.get();
+        double rangeSqr = range * range;
+        for (ServerPlayer other : level.players()) {
+            if (other != speaker && other.distanceToSqr(kitsune) <= rangeSqr) {
+                other.sendSystemMessage(message);
+            }
+        }
+    }
+
+    private static String describe(Throwable cause) {
+        String msg = cause.getMessage();
+        if (msg == null || msg.isBlank()) {
+            return cause.getClass().getSimpleName();
+        }
+        return msg.length() > 120 ? msg.substring(0, 120) + "..." : msg;
     }
 
     /** Strips reasoning blocks, a leading "Name:", wrapping quotes and newlines, and caps the length. */
     static String clean(String raw, String name) {
-        String s = raw.replaceAll("(?s)<think>.*?</think>", "").trim();
+        String s = raw.replaceAll("(?s)<think>.*?</think>", "")
+                // A reasoning block cut off by max_tokens never closes
+                .replaceAll("(?s)<think>.*$", "")
+                .trim();
 
         String prefix = name + ":";
         if (s.regionMatches(true, 0, prefix, 0, prefix.length())) {
@@ -91,8 +161,9 @@ public final class ChatService {
         s = s.replaceAll("\\s*\\R\\s*", " ").trim();
 
         int max = Config.MAX_REPLY_CHARS.get();
-        if (s.length() > max) {
-            s = s.substring(0, max).trim() + "…";
+        if (s.codePointCount(0, s.length()) > max) {
+            // Cut on a code point boundary so emoji/surrogate pairs aren't split
+            s = s.substring(0, s.offsetByCodePoints(0, max)).trim() + "…";
         }
         return s;
     }

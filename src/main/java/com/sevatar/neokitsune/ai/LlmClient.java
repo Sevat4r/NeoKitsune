@@ -19,7 +19,9 @@ import com.sevatar.neokitsune.config.Config;
 /** Minimal client for an OpenAI-compatible /v1/chat/completions endpoint. */
 public final class LlmClient {
 
+    // HTTP/1.1: the default HTTP/2 sends an h2c upgrade on plain http://, which some local servers mishandle
     private static final HttpClient HTTP = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5))
             .build();
     private static final Gson GSON = new Gson();
@@ -32,11 +34,14 @@ public final class LlmClient {
      * thread (it reads config); the returned future completes on a background thread.
      */
     public static CompletableFuture<String> chat(List<ChatMessage> messages) {
+        return chat(Config.MODEL.get(), messages, Config.TEMPERATURE.get(), Config.MAX_TOKENS.get());
+    }
+
+    /** Same as {@link #chat(List)} but with an explicit model and sampling settings. */
+    public static CompletableFuture<String> chat(String model, List<ChatMessage> messages,
+                                                 double temperature, int maxTokens) {
         String url = Config.API_URL.get();
-        String model = Config.MODEL.get();
         String apiKey = Config.API_KEY.get();
-        double temperature = Config.TEMPERATURE.get();
-        int maxTokens = Config.MAX_TOKENS.get();
         int timeoutSeconds = Config.TIMEOUT_SECONDS.get();
 
         JsonObject body = new JsonObject();

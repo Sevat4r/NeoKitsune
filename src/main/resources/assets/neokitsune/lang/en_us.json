@@ -2,5 +2,17 @@
   "neokitsune.configuration.title": "Neo Kitsune Configs",
   "neokitsune.configuration.section.neokitsune.common.toml": "Neo Kitsune Configs",
   "neokitsune.configuration.section.neokitsune.common.toml.title": "Neo Kitsune Configs",
-  "entity.neokitsune.kitsune": "Kitsune"
+  "neokitsune.configuration.apiUrl": "API URL",
+  "neokitsune.configuration.model": "Model",
+  "neokitsune.configuration.intentModel": "Intent Model",
+  "neokitsune.configuration.apiKey": "API Key",
+  "neokitsune.configuration.temperature": "Temperature",
+  "neokitsune.configuration.maxTokens": "Max Tokens",
+  "neokitsune.configuration.timeoutSeconds": "Timeout (seconds)",
+  "neokitsune.configuration.maxHistoryMessages": "Max History Messages",
+  "neokitsune.configuration.chatRange": "Chat Range",
+  "neokitsune.configuration.requireNameMention": "Require Name Mention",
+  "neokitsune.configuration.maxReplyChars": "Max Reply Characters",
+  "entity.neokitsune.kitsune": "Kitsune",
+  "item.neokitsune.kitsune_spawn_egg": "Kitsune Spawn Egg"
 }
