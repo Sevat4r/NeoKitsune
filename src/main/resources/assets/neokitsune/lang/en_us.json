@@ -5,6 +5,7 @@
   "neokitsune.configuration.apiUrl": "API URL",
   "neokitsune.configuration.model": "Model",
   "neokitsune.configuration.intentModel": "Intent Model",
+  "neokitsune.configuration.emotionModel": "Emotion Model",
   "neokitsune.configuration.apiKey": "API Key",
   "neokitsune.configuration.temperature": "Temperature",
   "neokitsune.configuration.maxTokens": "Max Tokens",
