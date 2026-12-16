@@ -24,7 +24,8 @@ public final class EmotionClassifier {
 
     private static final String SYSTEM_PROMPT = "You classify emotions behind player's text. "
             + "Reply with exactly one word from this list: affectionate, angry, playful, frustrated, none. "
-            + "Use none for ordinary conversation.";
+            + "Use none for ordinary conversation. Only classify emotion directed at the companion or their interaction; "
+            + "use none for frustration about unrelated game events, mobs, or other players.";
     private static final int MAX_TEXT_CHARS = 300;
     private static final String NAME_MASK = "<name>";
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
