@@ -10,6 +10,7 @@ Neo Kitsune adds a kitsune companion who follows you, fights at your side, remem
 - Press **B** (you can rebind it under *Neo Kitsune* in Controls), type a message and press Enter. Any of your Kitsune within 16 blocks will hear you.
 - She answers as a whisper in chat. You can also tell her what to do in plain words, like "follow me" or "wait here". This only works if the server has an `intentModel` set.
 - Her mood can also react to the emotion in your messages. With an `emotionModel` configured, she can recognize affection, playfulness, anger and frustration directed at her. Ordinary conversation and frustration about unrelated game events do not count.
+- For roleplay actions, start your message with **`!`** (for example, `!hugs Aoi` or `!gives her a flower`). This tells her you are *doing* something rather than saying it. The named Kitsune reacts in character; if you do not name one, the nearest companion reacts. Roleplay actions are just for storytelling: they do not perform game actions, give items, issue orders or change mood.
 - Chat needs an OpenAI-compatible endpoint, such as LM Studio running locally. See **Config** below.
 
 ## Taking care of her
