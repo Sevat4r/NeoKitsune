@@ -59,6 +59,10 @@ public final class EmotionClassifier {
         pendingNotice = null;
     }
 
+    public static boolean isDisabled() {
+        return disabled;
+    }
+
     public static boolean isActive() {
         return !disabled && !Config.EMOTION_MODEL.get().isBlank();
     }
