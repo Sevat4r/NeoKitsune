@@ -1,31 +1,76 @@
 package com.sevatar.neokitsune.client.gui;
 
+import java.util.List;
 import java.util.Locale;
 
-import com.sevatar.neokitsune.menu.CompanionMenu;
+import javax.annotation.Nullable;
 
+import com.sevatar.neokitsune.gift.GiftMark;
+import com.sevatar.neokitsune.item.ModDataComponents;
+import com.sevatar.neokitsune.menu.CompanionMenu;
+import com.sevatar.neokitsune.mood.MoodBand;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Chest-style screen for the companion: its grid, health numbers and an armor
  * visibility toggle (a small button above the top-right corner).
+ *
+ * A side panel on the right holds the gift slot with a Give button under it. The slot glows
+ * while something is offered, and equipment she was given gets a small gold corner.
  */
 public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     private static final ResourceLocation CHEST_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
     private static final int HEALTH_COLOR = 0xB02020;
+    private static final int LABEL_COLOR = 0x404040;
     private static final int BUTTON_HEIGHT = 14;
+    // Space between the panel's outer edge and the Give button (3 px bevel + 2 px of clear grey)
+    private static final int PANEL_INSET = 5;
+
+    // Mood heart left of the HP text, using the vanilla HUD heart sprites
+    private static final int HEART_SIZE = 9;
+    private static final ResourceLocation HEART_CONTAINER = ResourceLocation.withDefaultNamespace("hud/heart/container");
+    private static final ResourceLocation HEART_FULL = ResourceLocation.withDefaultNamespace("hud/heart/full");
+    private static final ResourceLocation HEART_HALF = ResourceLocation.withDefaultNamespace("hud/heart/half");
+    private static final ResourceLocation HEART_WITHERED_FULL =
+            ResourceLocation.withDefaultNamespace("hud/heart/withered_full");
+    private static final ResourceLocation HEART_WITHERED_HALF =
+            ResourceLocation.withDefaultNamespace("hud/heart/withered_half");
+    // Where the heart was last drawn (relative to the GUI), for its tooltip
+    private int heartX;
+    private int heartY;
+
+    // Vanilla GUI palette, so the panel matches the chest texture
+    private static final int PANEL_BORDER = 0xFF000000;
+    private static final int PANEL_FILL = 0xFFC6C6C6;
+    private static final int PANEL_LIGHT = 0xFFFFFFFF;
+    private static final int PANEL_SHADOW = 0xFF555555;
+    private static final int SLOT_DARK = 0xFF373737;
+    private static final int SLOT_FILL = 0xFF8B8B8B;
+    private static final int GOLD = 0xFFFFC21F;
+
+    private static final ItemStack HINT_ITEM = new ItemStack(Items.POPPY);
 
     private Button armorButton;
+    private Button giveButton;
 
     public CompanionScreen(CompanionMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
+        this.imageWidth = CompanionMenu.PANEL_X + CompanionMenu.PANEL_WIDTH;
         this.imageHeight = 114 + CompanionMenu.ROWS * 18;
         this.inventoryLabelY = this.imageHeight - 94;
     }
@@ -40,9 +85,21 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                     this.minecraft.gameMode.handleInventoryButtonClick(
                             this.menu.containerId, CompanionMenu.BUTTON_TOGGLE_ARMOR);
                 })
-                .bounds(this.leftPos + this.imageWidth - width, this.topPos - BUTTON_HEIGHT - 2, width, BUTTON_HEIGHT)
+                .bounds(this.leftPos + CompanionMenu.CHEST_WIDTH - width, this.topPos - BUTTON_HEIGHT - 2,
+                        width, BUTTON_HEIGHT)
                 .build();
         this.addRenderableWidget(this.armorButton);
+
+        int giveWidth = CompanionMenu.PANEL_WIDTH - 2 * PANEL_INSET;
+        this.giveButton = Button.builder(Component.translatable("screen.neokitsune.companion.give"), b ->
+                        this.minecraft.gameMode.handleInventoryButtonClick(
+                                this.menu.containerId, CompanionMenu.BUTTON_GIVE))
+                .bounds(this.leftPos + CompanionMenu.PANEL_X + PANEL_INSET,
+                        this.topPos + CompanionMenu.GIFT_SLOT_Y + 21, giveWidth, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.give.tooltip")))
+                .build();
+        this.addRenderableWidget(this.giveButton);
+        updateGiveButton();
     }
 
     private Component armorLabel() {
@@ -51,16 +108,51 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 : "screen.neokitsune.companion.armor_hidden");
     }
 
+    private void updateGiveButton() {
+        this.giveButton.active = !this.menu.getGiftItem().isEmpty();
+    }
+
     @Override
     protected void containerTick() {
         super.containerTick();
         this.armorButton.setMessage(armorLabel());
+        updateGiveButton();
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         this.renderTooltip(graphics, mouseX, mouseY);
+        // Help for the empty gift slot (filled slots show the item's own tooltip)
+        if (this.hoveredSlot instanceof CompanionMenu.GiftSlot && !this.hoveredSlot.hasItem()
+                && this.menu.getCarried().isEmpty()) {
+            graphics.renderComponentTooltip(this.font, List.of(
+                    Component.translatable("screen.neokitsune.companion.gift_slot"),
+                    Component.translatable("screen.neokitsune.companion.gift_slot.hint")
+                            .withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+        }
+        int hx = this.leftPos + this.heartX;
+        int hy = this.topPos + this.heartY;
+        if (mouseX >= hx && mouseX < hx + HEART_SIZE && mouseY >= hy && mouseY < hy + HEART_SIZE) {
+            MoodBand band = this.menu.getMoodBand();
+            graphics.renderComponentTooltip(this.font, List.of(
+                    Component.translatable("screen.neokitsune.companion.mood",
+                            Component.translatable("mood.neokitsune." + band.key)),
+                    Component.translatable("mood.neokitsune." + band.key + ".hint")
+                            .withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+        }
+    }
+
+    /** Overlay drawn on top of the empty heart for each band; null = just the empty heart. */
+    @Nullable
+    private static ResourceLocation heartFor(MoodBand band) {
+        return switch (band) {
+            case DEVOTED -> HEART_FULL;
+            case WARM -> HEART_HALF;
+            case NEUTRAL -> null;
+            case COLD -> HEART_WITHERED_HALF;
+            case HOSTILE -> HEART_WITHERED_FULL;
+        };
     }
 
     @Override
@@ -68,8 +160,41 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         int x = this.leftPos;
         int y = this.topPos;
         int rows = CompanionMenu.ROWS;
-        graphics.blit(CHEST_TEXTURE, x, y, 0, 0, this.imageWidth, rows * 18 + 17);
-        graphics.blit(CHEST_TEXTURE, x, y + rows * 18 + 17, 0, 126, this.imageWidth, 96);
+        graphics.blit(CHEST_TEXTURE, x, y, 0, 0, CompanionMenu.CHEST_WIDTH, rows * 18 + 17);
+        graphics.blit(CHEST_TEXTURE, x, y + rows * 18 + 17, 0, 126, CompanionMenu.CHEST_WIDTH, 96);
+        renderGiftPanel(graphics, x + CompanionMenu.PANEL_X, y);
+    }
+
+    /** A small vanilla-style panel with one slot, drawn with fills so no texture is needed. */
+    private void renderGiftPanel(GuiGraphics graphics, int px, int py) {
+        int w = CompanionMenu.PANEL_WIDTH;
+        int h = CompanionMenu.PANEL_HEIGHT;
+        graphics.fill(px, py, px + w, py + h, PANEL_BORDER);
+        graphics.fill(px + 1, py + 1, px + w - 1, py + h - 1, PANEL_FILL);
+        graphics.fill(px + 1, py + 1, px + w - 2, py + 3, PANEL_LIGHT);
+        graphics.fill(px + 1, py + 1, px + 3, py + h - 2, PANEL_LIGHT);
+        graphics.fill(px + 2, py + h - 3, px + w - 1, py + h - 1, PANEL_SHADOW);
+        graphics.fill(px + w - 3, py + 2, px + w - 1, py + h - 1, PANEL_SHADOW);
+
+        int sx = this.leftPos + CompanionMenu.GIFT_SLOT_X;
+        int sy = this.topPos + CompanionMenu.GIFT_SLOT_Y;
+        // Slot well: dark top-left, white bottom-right, grey inside
+        graphics.fill(sx - 1, sy - 1, sx + 17, sy + 17, PANEL_LIGHT);
+        graphics.fill(sx - 1, sy - 1, sx + 16, sy + 16, SLOT_DARK);
+        graphics.fill(sx, sy, sx + 16, sy + 16, SLOT_FILL);
+
+        if (this.menu.getGiftItem().isEmpty()) {
+            // Faded flower: "gifts go here"
+            graphics.renderFakeItem(HINT_ITEM, sx, sy);
+            graphics.fill(sx, sy, sx + 16, sy + 16, 250, 0xB08B8B8B);
+        } else {
+            // Pulsing gold frame while something is offered
+            float pulse = 0.5F + 0.5F * Mth.sin((Util.getMillis() % 1600L) / 1600.0F * Mth.TWO_PI);
+            int alpha = 0x60 + (int) (pulse * 0x9F);
+            int color = (alpha << 24) | (GOLD & 0xFFFFFF);
+            graphics.renderOutline(sx - 2, sy - 2, 20, 20, color);
+            graphics.renderOutline(sx - 3, sy - 3, 22, 22, (alpha / 3 << 24) | (GOLD & 0xFFFFFF));
+        }
     }
 
     @Override
@@ -79,8 +204,35 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         Component health = Component.translatable("screen.neokitsune.companion.health",
                 format(this.menu.getHealth()), format(this.menu.getMaxHealth()));
         // Right-aligned on the title row: "HP 18/20"
-        int healthX = this.imageWidth - 8 - this.font.width(health);
+        int healthX = CompanionMenu.CHEST_WIDTH - 8 - this.font.width(health);
         graphics.drawString(this.font, health, healthX, this.titleLabelY, HEALTH_COLOR, false);
+
+        // Mood heart just left of the HP text
+        this.heartX = healthX - HEART_SIZE - 2;
+        this.heartY = this.titleLabelY - 1;
+        graphics.blitSprite(HEART_CONTAINER, this.heartX, this.heartY, HEART_SIZE, HEART_SIZE);
+        ResourceLocation overlay = heartFor(this.menu.getMoodBand());
+        if (overlay != null) {
+            graphics.blitSprite(overlay, this.heartX, this.heartY, HEART_SIZE, HEART_SIZE);
+        }
+
+        Component gift = Component.translatable("screen.neokitsune.companion.gift");
+        int giftX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(gift)) / 2;
+        graphics.drawString(this.font, gift, giftX, 7, LABEL_COLOR, false);
+
+        // Gold corner on equipment she was given (drawn over the items)
+        for (int i = 0; i < CompanionMenu.SIZE; i++) {
+            Slot slot = this.menu.slots.get(i);
+            GiftMark mark = slot.getItem().get(ModDataComponents.GIFT);
+            if (mark != null && !mark.revoked()) {
+                int cx = slot.x + 16;
+                int cy = slot.y;
+                graphics.fill(cx - 4, cy, cx, cy + 1, 300, GOLD);
+                graphics.fill(cx - 3, cy + 1, cx, cy + 2, 300, GOLD);
+                graphics.fill(cx - 2, cy + 2, cx, cy + 3, 300, GOLD);
+                graphics.fill(cx - 1, cy + 3, cx, cy + 4, 300, GOLD);
+            }
+        }
     }
 
     /** "18" for whole numbers, "17.5" otherwise. */

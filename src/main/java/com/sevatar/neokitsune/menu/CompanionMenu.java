@@ -1,12 +1,22 @@
 package com.sevatar.neokitsune.menu;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import javax.annotation.Nullable;
+
+import com.sevatar.neokitsune.gift.GearScore;
+import com.sevatar.neokitsune.gift.GiftMark;
+import com.sevatar.neokitsune.item.ModDataComponents;
+import com.sevatar.neokitsune.mood.MoodBand;
 
 import com.sevatar.neokitsune.entity.custom.CompanionInventory;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -24,23 +34,47 @@ import com.mojang.datafixers.util.Pair;
 /**
  * The companion's 3x9 grid (same layout as a chest) with six equipment slots, plus live
  * health and armor-visibility numbers synced through data slots.
+ *
+ * A side panel holds the gift slot and its Give button. The gift slot belongs to the menu, not to
+ * her: nothing happens until Give is pressed, and whatever is left in it goes back on close.
+ *
+ * Slot order: grid 0-26, gift 27, player inventory 28-54, hotbar 55-63.
  */
 public class CompanionMenu extends AbstractContainerMenu {
 
     public static final int ROWS = 3;
     public static final int SIZE = CompanionInventory.SIZE;
     public static final int BUTTON_TOGGLE_ARMOR = 0;
+    public static final int BUTTON_GIVE = 1;
+
+    public static final int GIFT_SLOT = SIZE;
+    private static final int PLAYER_START = GIFT_SLOT + 1;
+    /** Side panel to the right of the chest-sized area, in screen coordinates relative to the GUI. */
+    public static final int CHEST_WIDTH = 176;
+    public static final int PANEL_X = CHEST_WIDTH + 2;
+    public static final int PANEL_WIDTH = 36;
+    public static final int PANEL_HEIGHT = 62;
+    public static final int GIFT_SLOT_X = PANEL_X + (PANEL_WIDTH - 16) / 2;
+    public static final int GIFT_SLOT_Y = 20;
 
     private static final int STAT_HEALTH = 0;      // x10
     private static final int STAT_MAX_HEALTH = 1;  // x10
     private static final int STAT_ARMOR_VISIBLE = 2;
-    private static final int STAT_COUNT = 3;
+    private static final int STAT_MOOD_BAND = 3;   // MoodBand ordinal; the raw value stays server side
+    private static final int STAT_COUNT = 4;
 
     private final Container container;
     private final ContainerData stats;
     // Only set on the server
     @Nullable
     private final Kitsune kitsune;
+    private final Container giftContainer = new SimpleContainer(1);
+
+    /** Gifted equipment she wore when the menu opened (or got through Give), server side. */
+    private record WornGift(EquipmentSlot slot, UUID id, double score) {
+    }
+
+    private final List<WornGift> wornGifts = new ArrayList<>();
 
     /** Client side: empty container, real contents arrive from the server. */
     public static CompanionMenu client(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf data) {
@@ -57,6 +91,8 @@ public class CompanionMenu extends AbstractContainerMenu {
                     case STAT_HEALTH -> Math.round(kitsune.getHealth() * 10.0F);
                     case STAT_MAX_HEALTH -> Math.round(kitsune.getMaxHealth() * 10.0F);
                     case STAT_ARMOR_VISIBLE -> kitsune.isArmorVisible() ? 1 : 0;
+                    // Stored relative to NEUTRAL, so the unsynced default 0 reads as neutral
+                    case STAT_MOOD_BAND -> kitsune.getMood().band().ordinal() - MoodBand.NEUTRAL.ordinal();
                     default -> 0;
                 };
             }
@@ -90,6 +126,8 @@ public class CompanionMenu extends AbstractContainerMenu {
                 this.addSlot(createSlot(container, index, 8 + col * 18, 18 + row * 18));
             }
         }
+        // Gift slot in the side panel (index 27)
+        this.addSlot(new GiftSlot(this.giftContainer, 0, GIFT_SLOT_X, GIFT_SLOT_Y));
         // Player inventory and hotbar
         int offset = (ROWS - 4) * 18;
         for (int row = 0; row < 3; row++) {
@@ -102,6 +140,30 @@ public class CompanionMenu extends AbstractContainerMenu {
         }
 
         this.addDataSlots(stats);
+
+        if (kitsune != null) {
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                rememberGift(slot, kitsune.getItemBySlot(slot));
+            }
+        }
+    }
+
+    private void rememberGift(EquipmentSlot slot, ItemStack stack) {
+        GiftMark mark = stack.get(ModDataComponents.GIFT);
+        if (mark != null && !mark.revoked()) {
+            this.wornGifts.add(new WornGift(slot, mark.id(), GearScore.score(stack, slot)));
+        }
+    }
+
+    /** Holds the item offered as a gift until Give is pressed. */
+    public static class GiftSlot extends Slot {
+        GiftSlot(Container container, int index, int x, int y) {
+            super(container, index, x, y);
+        }
+    }
+
+    public ItemStack getGiftItem() {
+        return this.giftContainer.getItem(0);
     }
 
     private static Slot createSlot(Container container, int index, int x, int y) {
@@ -163,12 +225,36 @@ public class CompanionMenu extends AbstractContainerMenu {
         return this.stats.get(STAT_ARMOR_VISIBLE) != 0;
     }
 
+    /** Her current mood band, synced from the server (NEUTRAL until the first sync). */
+    public MoodBand getMoodBand() {
+        MoodBand[] bands = MoodBand.values();
+        int ordinal = this.stats.get(STAT_MOOD_BAND) + MoodBand.NEUTRAL.ordinal();
+        return ordinal >= 0 && ordinal < bands.length ? bands[ordinal] : MoodBand.NEUTRAL;
+    }
+
     // ----------------------------------------------------------- actions
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (id == BUTTON_TOGGLE_ARMOR && this.kitsune != null) {
             this.kitsune.setArmorVisible(!this.kitsune.isArmorVisible());
+            return true;
+        }
+        if (id == BUTTON_GIVE && this.kitsune != null && player instanceof ServerPlayer serverPlayer) {
+            ItemStack offered = this.giftContainer.getItem(0);
+            if (offered.isEmpty()) {
+                return false;
+            }
+            Kitsune.GiftOutcome outcome = this.kitsune.receiveGift(serverPlayer, offered);
+            if (outcome.equipped() != null) {
+                // Swapping old gear out through Give is never a take-back
+                GiftMark replaced = outcome.replaced().get(ModDataComponents.GIFT);
+                if (replaced != null) {
+                    this.wornGifts.removeIf(g -> g.id().equals(replaced.id()));
+                }
+                rememberGift(outcome.equipped(), this.kitsune.getItemBySlot(outcome.equipped()));
+            }
+            this.giftContainer.setItem(0, offered.isEmpty() ? ItemStack.EMPTY : offered);
             return true;
         }
         return false;
@@ -183,9 +269,56 @@ public class CompanionMenu extends AbstractContainerMenu {
     public void removed(Player player) {
         super.removed(player);
         this.container.stopOpen(player);
+        // Anything left in the gift slot goes back to the player
+        this.clearContainer(player, this.giftContainer);
+        if (this.kitsune != null && player instanceof ServerPlayer serverPlayer) {
+            checkTakeBacks(serverPlayer, this.kitsune);
+        }
     }
 
-    /** Shift-click: companion -> player; player -> matching armor slot, else storage only. */
+    /**
+     * A gift she wore is a take-back if it is nowhere on her anymore and the slot it was in
+     * now holds nothing as good. Only the GUI can cause this; death drops and the soul gem can't.
+     */
+    private void checkTakeBacks(ServerPlayer player, Kitsune kitsune) {
+        int takenBack = 0;
+        for (WornGift gift : this.wornGifts) {
+            if (hasGift(kitsune.getInventory(), gift.id())) {
+                continue;
+            }
+            if (GearScore.score(kitsune.getItemBySlot(gift.slot()), gift.slot()) >= gift.score()) {
+                continue;
+            }
+            takenBack++;
+            revokeIn(player.getInventory(), gift.id());
+        }
+        this.wornGifts.clear();
+        kitsune.onGiftTakenBack(player, takenBack);
+    }
+
+    private static boolean hasGift(Container container, UUID id) {
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            GiftMark mark = container.getItem(i).get(ModDataComponents.GIFT);
+            if (mark != null && mark.id().equals(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Marks the taken-back item, so its tooltip says so and giving it again earns nothing. */
+    private static void revokeIn(Container container, UUID id) {
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            ItemStack stack = container.getItem(i);
+            GiftMark mark = stack.get(ModDataComponents.GIFT);
+            if (mark != null && mark.id().equals(id)) {
+                stack.set(ModDataComponents.GIFT, mark.revoke());
+                return;
+            }
+        }
+    }
+
+    /** Shift-click: companion or gift slot -> player; player -> matching armor slot, else storage only. Never into the gift slot. */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         Slot slot = this.slots.get(index);
@@ -195,8 +328,8 @@ public class CompanionMenu extends AbstractContainerMenu {
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
 
-        if (index < SIZE) {
-            if (!this.moveItemStackTo(stack, SIZE, this.slots.size(), true)) {
+        if (index < PLAYER_START) {
+            if (!this.moveItemStackTo(stack, PLAYER_START, this.slots.size(), true)) {
                 return ItemStack.EMPTY;
             }
         } else {

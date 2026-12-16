@@ -1,0 +1,32 @@
+{
+  "loved": [
+    "minecraft:poppy",
+    "minecraft:sweet_berries",
+    "minecraft:glow_berries",
+    "minecraft:honey_bottle",
+    "minecraft:cake",
+    "minecraft:amethyst_shard"
+  ],
+  "liked": [
+    "#minecraft:small_flowers",
+    "minecraft:cooked_chicken",
+    "minecraft:cooked_salmon",
+    "minecraft:cooked_cod",
+    "minecraft:emerald",
+    "minecraft:diamond"
+  ],
+  "neutral": [
+    "minecraft:bread",
+    "minecraft:apple",
+    "minecraft:cookie"
+  ],
+  "disliked": [
+    "minecraft:bone",
+    "minecraft:gunpowder"
+  ],
+  "hated": [
+    "minecraft:rotten_flesh",
+    "minecraft:spider_eye",
+    "minecraft:wither_rose"
+  ]
+}

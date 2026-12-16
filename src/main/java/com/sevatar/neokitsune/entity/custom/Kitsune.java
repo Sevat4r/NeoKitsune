@@ -9,11 +9,28 @@ import javax.annotation.Nullable;
 
 import com.sevatar.neokitsune.ai.ChatSession;
 import com.sevatar.neokitsune.ai.Intent;
+import com.sevatar.neokitsune.item.KitsuneSoulItem;
 import com.sevatar.neokitsune.menu.CompanionMenu;
+import com.sevatar.neokitsune.gift.GearScore;
+import com.sevatar.neokitsune.gift.GiftMark;
+import com.sevatar.neokitsune.gift.GiftTier;
+import com.sevatar.neokitsune.gift.GiftTracker;
+import com.sevatar.neokitsune.item.ModDataComponents;
+import com.sevatar.neokitsune.mood.Mood;
+import com.sevatar.neokitsune.mood.MoodBand;
 import com.sevatar.neokitsune.pack.KitsunePack;
 import com.sevatar.neokitsune.pack.PackManager;
+import com.sevatar.neokitsune.pack.RemotePacks;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.nbt.CompoundTag;
@@ -100,6 +117,21 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     public ChatSession getChatSession() {
         return this.chatSession;
     }
+
+    // Her feeling towards the owner (see the mood package). Saved with the entity.
+    private final Mood mood = new Mood();
+    private static final int MOOD_WHISPER_COOLDOWN = 20 * 30; // at most one mood line per 30 seconds
+    private long lastMoodWhisper = -MOOD_WHISPER_COOLDOWN;
+
+    public Mood getMood() {
+        return this.mood;
+    }
+
+    // Gifts (see receiveGift). The tracker is saved; pending notes are for her next chat reply only.
+    private final GiftTracker giftTracker = new GiftTracker();
+    private static final int MAX_GIFT_NOTES = 3;
+    private final List<String> pendingGiftNotes = new ArrayList<>();
+    private static final int TAKE_BACK_PENALTY = 8;
 
     private static final EntityDataAccessor<Boolean> ARMOR_VISIBLE =
             SynchedEntityData.defineId(Kitsune.class, EntityDataSerializers.BOOLEAN);
@@ -253,8 +285,20 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     private void refreshPack() {
         Component custom = this.getCustomName();
         this.packName = custom != null ? custom.getString() : null;
-        this.pack = PackManager.resolveByName(this.packName);
-        this.packGeneration = PackManager.generation();
+        // On a remote server's client, packs come from the server (see PackSync)
+        this.pack = usesRemotePacks()
+                ? RemotePacks.resolveByName(this.packName)
+                : PackManager.resolveByName(this.packName);
+        this.packGeneration = packGenerationNow();
+    }
+
+    private boolean usesRemotePacks() {
+        return this.level().isClientSide && RemotePacks.isActive();
+    }
+
+    /** Changes when either the local or the synced packs change. */
+    private static int packGenerationNow() {
+        return PackManager.generation() * 31 + RemotePacks.generation();
     }
 
     /**
@@ -265,7 +309,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         Component custom = this.getCustomName();
         String currentName = custom != null ? custom.getString() : null;
         if (this.pack == null
-                || this.packGeneration != PackManager.generation()
+                || this.packGeneration != packGenerationNow()
                 || !Objects.equals(this.packName, currentName)) {
             refreshPack();
         }
@@ -287,11 +331,64 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
                 .replace("{owner}", ownerName);
     }
 
+    // ------------------------------------------------------------------ mood
+
+    /** What the chat model is told about how she feels right now, or null when nothing is needed. */
+    @Nullable
+    public String buildMoodText() {
+        MoodBand band = this.mood.band();
+        String text = getPack().moodTexts().get(band.key);
+        if (text == null) {
+            text = band.defaultText();
+        }
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        LivingEntity owner = this.getOwner();
+        String ownerName = owner != null ? owner.getName().getString() : "Master";
+        return text.replace("{name}", getCharacterName()).replace("{owner}", ownerName);
+    }
+
+    private boolean isOwnerNear() {
+        LivingEntity owner = this.getOwner();
+        return owner != null && this.distanceToSqr(owner) <= 16.0 * 16.0;
+    }
+
+    /** Debug tools: change mood directly, with the normal band reaction. Server side. */
+    public void debugChangeMood(int delta) {
+        reactToMood(this.mood.change(delta));
+    }
+
+    public void debugResetMood() {
+        reactToMood(this.mood.set(0));
+    }
+
+    /** Call after every mood change with how many bands it moved (0 = same band). Server side. */
+    private void reactToMood(int bandShift) {
+        if (bandShift == 0) {
+            return;
+        }
+        spawnParticles(bandShift > 0 ? ParticleTypes.HEART : ParticleTypes.ANGRY_VILLAGER, 5, 0.3);
+        long now = this.level().getGameTime();
+        if (now - this.lastMoodWhisper < MOOD_WHISPER_COOLDOWN || !(this.getOwner() instanceof ServerPlayer owner)) {
+            return;
+        }
+        this.lastMoodWhisper = now;
+        // e.g. message.neokitsune.mood.cold.down; a fixed line, no language model involved
+        String key = "message.neokitsune.mood." + this.mood.band().key + (bandShift > 0 ? ".up" : ".down");
+        owner.sendSystemMessage(ChatService.whisperFrom(getCharacterName(), Component.translatable(key)));
+    }
+
     // ----------------------------------------------------------- interaction
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND) {
+            return InteractionResult.PASS;
+        }
+        // The soul gem and debug tools handle the click themselves, so let it through to them
+        if (player.getItemInHand(hand).getItem() instanceof KitsuneSoulItem
+                || player.getItemInHand(hand).getItem() instanceof com.sevatar.neokitsune.item.DebugMoodItem) {
             return InteractionResult.PASS;
         }
         if (this.level().isClientSide) {
@@ -324,6 +421,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
             this.eat(this.level(), player.hasInfiniteMaterials() ? held.copy() : held, props);
             this.heal(2.0F * props.nutrition());
             spawnParticles(ParticleTypes.HEART, 5, 0.3);
+            reactToMood(this.mood.gainFromCare(4, this.level().getGameTime()));
             if (!remainder.isEmpty() && !player.hasInfiniteMaterials() && !player.getInventory().add(remainder)) {
                 player.drop(remainder, false);
             }
@@ -338,6 +436,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide && this.isAlive()) {
+            reactToMood(this.mood.tick(this::isOwnerNear));
             boolean regen = this.level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION);
             if (regen && this.getHealth() < this.getMaxHealth()) {
                 if (++this.regenTimer >= REGEN_INTERVAL) {
@@ -363,6 +462,10 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         // Like a player hitting a mob: one dark heart per 2 HP lost
         if (lost > 0.0F) {
             spawnParticles(ParticleTypes.DAMAGE_INDICATOR, Math.max(1, Math.round(lost / 2.0F)), 0.1);
+            // Arrows and tridents count too: getEntity() is the shooter, not the projectile
+            if (source.getEntity() instanceof Player attacker && isOwnedBy(attacker)) {
+                reactToMood(this.mood.hurtByOwner(this.level().getGameTime()));
+            }
             if (this.isAlive() && this.getHealth() <= this.getMaxHealth() * LOW_HEALTH_FRACTION) {
                 whisperLowHealth();
             }
@@ -404,6 +507,172 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         }
     }
 
+    // ----------------------------------------------------------------- gifts
+
+    /** What happened to an offered gift, for the menu's take-back tracking. */
+    public record GiftOutcome(boolean accepted, @Nullable EquipmentSlot equipped, ItemStack replaced) {
+        static final GiftOutcome REFUSED = new GiftOutcome(false, null, ItemStack.EMPTY);
+        static final GiftOutcome CONSUMED = new GiftOutcome(true, null, ItemStack.EMPTY);
+    }
+
+    /** Where she would wear this item, or null if it isn't equipment. */
+    @Nullable
+    public static EquipmentSlot giftSlotFor(ItemStack stack) {
+        EquipmentSlot armor = armorSlotFor(stack);
+        if (armor != null) {
+            return armor;
+        }
+        if (stack.canPerformAction(ItemAbilities.SHIELD_BLOCK)) {
+            return EquipmentSlot.OFFHAND;
+        }
+        return GearScore.attackDamage(stack) > 0.0 ? EquipmentSlot.MAINHAND : null;
+    }
+
+    /**
+     * The owner pressed Give with this stack in the gift slot. Server side.
+     * Equipment is worn (and marked as a gift); anything else she likes or dislikes is used up,
+     * one item per press. Unwanted items are left in the stack untouched.
+     */
+    public GiftOutcome receiveGift(ServerPlayer player, ItemStack offered) {
+        if (offered.isEmpty() || !isOwnedBy(player)) {
+            return GiftOutcome.REFUSED;
+        }
+        if (offered.getItem() instanceof KitsuneSoulItem
+                || offered.has(DataComponents.CONTAINER) || offered.has(DataComponents.BUNDLE_CONTENTS)) {
+            giftLine(player, "message.neokitsune.gift.refuse.container");
+            return GiftOutcome.REFUSED;
+        }
+        long now = this.level().getGameTime();
+        if (this.giftTracker.onCooldown(now)) {
+            giftLine(player, "message.neokitsune.gift.refuse.cooldown");
+            return GiftOutcome.REFUSED;
+        }
+
+        GiftTier tier = getPack().gifts().tierOf(offered);
+        EquipmentSlot slot = giftSlotFor(offered);
+        if (slot != null) {
+            return giveEquipment(player, offered, slot, tier, now);
+        }
+        if (tier == null) {
+            giftLine(player, "message.neokitsune.gift.refuse.unwanted");
+            return GiftOutcome.REFUSED;
+        }
+
+        boolean creative = player.hasInfiniteMaterials();
+        ItemStack one = creative ? offered.copyWithCount(1) : offered.split(1);
+        FoodProperties food = one.getFoodProperties(this);
+        if (food != null && !hasHarmfulEffect(food) && tier.delta > 0) {
+            ItemStack remainder = food.usingConvertsTo().map(ItemStack::copy).orElse(ItemStack.EMPTY);
+            this.eat(this.level(), one, food); // eating sound
+            this.heal(2.0F * food.nutrition());
+            if (!remainder.isEmpty() && !creative) {
+                player.getInventory().placeItemBackInInventory(remainder);
+            }
+        }
+        // Non-equipment gifts are gone for good, so they can't be given and taken back
+        applyGift(player, one, tier, true, now);
+        return GiftOutcome.CONSUMED;
+    }
+
+    private GiftOutcome giveEquipment(ServerPlayer player, ItemStack offered, EquipmentSlot slot,
+                                      @Nullable GiftTier tier, long now) {
+        if (tier != null && tier.delta < 0) {
+            // She won't wear something she dislikes, but being offered it still stings
+            applyGift(player, offered, tier, false, now);
+            giftLine(player, "message.neokitsune.gift.refuse.wont_wear");
+            return GiftOutcome.REFUSED;
+        }
+        ItemStack current = this.getItemBySlot(slot);
+        if (!current.isEmpty() && GearScore.score(offered, slot) <= GearScore.score(current, slot)) {
+            giftLine(player, "message.neokitsune.gift.refuse.better");
+            return GiftOutcome.REFUSED;
+        }
+
+        ItemStack one = player.hasInfiniteMaterials() ? offered.copyWithCount(1) : offered.split(1);
+        GiftMark mark = one.get(ModDataComponents.GIFT);
+        // Only a first-time gift earns mood; a taken-back (or re-given) one doesn't
+        boolean fresh = mark == null;
+        if (fresh) {
+            one.set(ModDataComponents.GIFT, new GiftMark(UUID.randomUUID(), player.getUUID(), false));
+        }
+        ItemStack replaced = current.copy();
+        this.setItemSlot(slot, one);
+        if (!replaced.isEmpty()) {
+            player.getInventory().placeItemBackInInventory(replaced);
+        }
+        if (fresh) {
+            applyGift(player, one, tier != null ? tier : GiftTier.LIKED, true, now);
+        } else {
+            this.giftTracker.apply(itemId(one), 0, now);
+            giftLine(player, "message.neokitsune.gift.regift");
+            this.playSound(SoundEvents.ARMOR_EQUIP_GENERIC.value(), 0.8F, 1.0F);
+        }
+        return new GiftOutcome(true, slot, replaced);
+    }
+
+    /** Mood change, fixed reaction line, particles, sound and a note for her next chat reply. */
+    private void applyGift(ServerPlayer player, ItemStack gift, GiftTier tier, boolean accepted, long now) {
+        int delta = this.giftTracker.apply(itemId(gift), tier.delta, now);
+        if (accepted) {
+            giftLine(player, "message.neokitsune.gift." + tier.key + "." + this.random.nextInt(3));
+        }
+        switch (tier) {
+            case LOVED -> spawnParticles(ParticleTypes.HEART, 7, 0.4);
+            case LIKED -> spawnParticles(ParticleTypes.HAPPY_VILLAGER, 6, 0.4);
+            case NEUTRAL -> { }
+            case DISLIKED -> spawnParticles(ParticleTypes.SMOKE, 6, 0.3);
+            case HATED -> spawnParticles(ParticleTypes.ANGRY_VILLAGER, 4, 0.3);
+        }
+        SoundEvent sound = tier.delta > 0 ? SoundEvents.AMETHYST_BLOCK_CHIME : SoundEvents.VILLAGER_NO;
+        this.playSound(sound, 1.0F, tier == GiftTier.LOVED ? 1.3F : 1.0F);
+
+        addGiftNote(player.getName().getString() + " gave you " + gift.getHoverName().getString()
+                + (accepted ? " as a gift" : ", offering it as a gift") + ". You " + tier.feeling + " it"
+                + (accepted ? "." : ", so you refused it."));
+        if (delta != 0) {
+            reactToMood(this.mood.change(delta));
+        }
+    }
+
+    /** The owner took gifted equipment back without giving anything as good. Called by the menu. */
+    public void onGiftTakenBack(ServerPlayer player, int count) {
+        if (count <= 0) {
+            return;
+        }
+        giftLine(player, "message.neokitsune.gift.taken_back");
+        spawnParticles(ParticleTypes.SMOKE, 5, 0.3);
+        // At most two penalties per menu session, so one clumsy rearrangement isn't a disaster
+        reactToMood(this.mood.change(-TAKE_BACK_PENALTY * Math.min(count, 2)));
+        addGiftNote(player.getName().getString()
+                + " just took back equipment they had given you as a gift, and you feel hurt by it.");
+    }
+
+    private void addGiftNote(String note) {
+        if (this.pendingGiftNotes.size() >= MAX_GIFT_NOTES) {
+            this.pendingGiftNotes.remove(0);
+        }
+        this.pendingGiftNotes.add(note);
+    }
+
+    /** Gift notes for the next chat reply, then cleared. Null if there are none. */
+    @Nullable
+    public String takeGiftNote() {
+        if (this.pendingGiftNotes.isEmpty()) {
+            return null;
+        }
+        String note = String.join(" ", this.pendingGiftNotes);
+        this.pendingGiftNotes.clear();
+        return note;
+    }
+
+    private void giftLine(ServerPlayer player, String key) {
+        player.sendSystemMessage(ChatService.whisperFrom(getCharacterName(), Component.translatable(key)));
+    }
+
+    private static String itemId(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
     // --------------------------------------------------------------- command
 
     public Command getCommand() {
@@ -426,10 +695,16 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         String ownerName = speaker.getName().getString();
         switch (intent) {
             case FOLLOW -> {
+                if (refusesOrder(Command.FOLLOW)) {
+                    return refusalNote("follow them", ownerName);
+                }
                 setCommand(Command.FOLLOW);
                 return "You have just started following " + ownerName + " wherever they go.";
             }
             case STAY -> {
+                if (refusesOrder(Command.STAY)) {
+                    return refusalNote("stay here", ownerName);
+                }
                 setCommand(Command.STAY);
                 return "You have just agreed to stay here and wait for " + ownerName + ".";
             }
@@ -441,6 +716,33 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
                 return null;
             }
         }
+    }
+
+    /**
+     * Hostile: always refuses. Cold: refuses about a third of the time. Never refuses an order
+     * she is already following, and "stop" is never refused.
+     */
+    private boolean refusesOrder(Command wanted) {
+        if (this.command == wanted) {
+            return false;
+        }
+        MoodBand band = this.mood.band();
+        return band == MoodBand.HOSTILE || (band == MoodBand.COLD && this.random.nextFloat() < 0.35F);
+    }
+
+    private static String refusalNote(String action, String ownerName) {
+        return ownerName + " just asked you to " + action
+                + ", but you refuse because you are upset with them. Refuse in your own words.";
+    }
+
+    /** True if she is now doing what the intent asked for (false if she refused). */
+    public boolean followsOrder(Intent intent) {
+        return switch (intent) {
+            case FOLLOW -> this.command == Command.FOLLOW;
+            case STAY -> this.command == Command.STAY;
+            case STOP -> this.command == Command.IDLE;
+            default -> true;
+        };
     }
 
     @Override
@@ -470,6 +772,13 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         tag.put("Inventory", this.inventory.save(this.registryAccess()));
         tag.putBoolean("ArmorVisible", this.isArmorVisible());
         tag.putInt("RegenTimer", this.regenTimer);
+        CompoundTag moodTag = new CompoundTag();
+        moodTag.putByte("Value", (byte) this.mood.value());
+        moodTag.putByte("Band", (byte) this.mood.band().ordinal());
+        moodTag.putLong("GainDayStart", this.mood.gainDayStart());
+        moodTag.putByte("GainDayUsed", (byte) this.mood.gainDayUsed());
+        tag.put("Mood", moodTag);
+        tag.put("Gifts", this.giftTracker.save());
     }
 
     @Override
@@ -479,6 +788,12 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         this.inventory.load(tag.getList("Inventory", Tag.TAG_COMPOUND), this.registryAccess());
         this.setArmorVisible(!tag.contains("ArmorVisible") || tag.getBoolean("ArmorVisible"));
         this.regenTimer = tag.getInt("RegenTimer");
+        if (tag.contains("Mood", Tag.TAG_COMPOUND)) {
+            CompoundTag moodTag = tag.getCompound("Mood");
+            this.mood.restore(moodTag.getByte("Value"), moodTag.getByte("Band"),
+                    moodTag.getLong("GainDayStart"), moodTag.getByte("GainDayUsed"));
+        }
+        this.giftTracker.load(tag.getCompound("Gifts"));
         try {
             this.command = Command.valueOf(tag.getString("Command").toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {

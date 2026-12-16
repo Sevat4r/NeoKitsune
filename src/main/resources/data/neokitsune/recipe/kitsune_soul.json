@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NDN",
+    "NNN"
+  ],
+  "key": {
+    "N": { "item": "minecraft:gold_nugget" },
+    "D": { "item": "minecraft:diamond" }
+  },
+  "result": {
+    "id": "neokitsune:kitsune_soul",
+    "count": 1
+  }
+}

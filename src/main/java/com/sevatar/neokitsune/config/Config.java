@@ -20,7 +20,11 @@ public class Config {
             .define("intentModel", "");
 
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
-            .comment("Optional API key. Leave empty for LM Studio")
+            .comment("Optional API key, sent as 'Authorization: Bearer <key>'. Leave empty for a local LM Studio.",
+                    "Use env:NAME to read it from the environment variable NAME instead, so the key isn't stored",
+                    "in this file (safer when sharing a modpack or server config).",
+                    "If LM Studio is reachable from the internet, put an https reverse proxy in front of it:",
+                    "over plain http the key and all chat can be read by anyone on the way")
             .define("apiKey", "");
 
     public static final ModConfigSpec.DoubleValue TEMPERATURE = BUILDER

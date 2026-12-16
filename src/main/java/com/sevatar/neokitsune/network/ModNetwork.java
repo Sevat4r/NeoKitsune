@@ -34,8 +34,14 @@ public final class ModNetwork {
 
     @SubscribeEvent
     public static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        event.registrar("1")
-                .playToServer(SendChatPayload.TYPE, SendChatPayload.STREAM_CODEC, ModNetwork::handleSendChat);
+        // "2": pack sync added. Both sides must run the same mod version.
+        event.registrar("2")
+                .playToServer(SendChatPayload.TYPE, SendChatPayload.STREAM_CODEC, ModNetwork::handleSendChat)
+                // Client-only handlers; the dedicated server never calls them, so the class never loads there
+                .playToClient(SyncPacksBeginPayload.TYPE, SyncPacksBeginPayload.STREAM_CODEC,
+                        (payload, context) -> com.sevatar.neokitsune.client.ClientPackSync.handleBegin(payload, context))
+                .playToClient(SyncPackPayload.TYPE, SyncPackPayload.STREAM_CODEC,
+                        (payload, context) -> com.sevatar.neokitsune.client.ClientPackSync.handlePack(payload, context));
     }
 
     // Runs on the network thread; game logic goes through enqueueWork onto the server thread

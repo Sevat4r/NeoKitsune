@@ -7,6 +7,7 @@ import com.sevatar.neokitsune.ai.Intent;
 import com.sevatar.neokitsune.ai.IntentClassifier;
 import com.sevatar.neokitsune.config.Config;
 import com.sevatar.neokitsune.pack.PackManager;
+import com.sevatar.neokitsune.pack.PackSync;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -45,9 +46,9 @@ public final class ModCommands {
         var ids = PackManager.ids();
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "Reloaded " + ids.size() + " kitsune pack(s): " + ids), true);
+        int synced = PackSync.sendToAll(ctx.getSource().getServer());
         if (ctx.getSource().getServer().isDedicatedServer()) {
-            ctx.getSource().sendSuccess(() -> Component.literal(
-                    "Note: skins are loaded by each client from its own packs folder")
+            ctx.getSource().sendSuccess(() -> Component.literal("Packs synced to " + synced + " player(s)")
                     .withStyle(ChatFormatting.GRAY), false);
         }
         return 1;

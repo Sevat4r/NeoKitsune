@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 import com.sevatar.neokitsune.config.Config;
 import com.sevatar.neokitsune.entity.ModEntities;
+import com.sevatar.neokitsune.item.ModCreativeTabs;
+import com.sevatar.neokitsune.item.ModDataComponents;
 import com.sevatar.neokitsune.menu.ModMenus;
 import com.sevatar.neokitsune.pack.PackManager;
 
@@ -26,7 +28,9 @@ public class NeoKitsune {
 
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModEntities.ITEMS.register(modEventBus);
+        ModDataComponents.COMPONENTS.register(modEventBus);
         ModMenus.MENUS.register(modEventBus);
+        ModCreativeTabs.TABS.register(modEventBus);
 
         // Lets FML create and load the config file (LLM URL, model name, etc.)
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);

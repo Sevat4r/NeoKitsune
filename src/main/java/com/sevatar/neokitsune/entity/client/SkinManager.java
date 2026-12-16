@@ -1,5 +1,6 @@
 package com.sevatar.neokitsune.entity.client;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -13,14 +14,16 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.sevatar.neokitsune.NeoKitsune;
 import com.sevatar.neokitsune.pack.KitsunePack;
 import com.sevatar.neokitsune.pack.PackManager;
+import com.sevatar.neokitsune.pack.RemotePacks;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Loads each pack's skin from config/neokitsune/packs/<id>/ on the local machine and
- * registers it as a dynamic texture. Client only, render thread only.
+ * Loads each pack's skin from config/neokitsune/packs/<id>/ on the local machine, or, when
+ * connected to a remote server, from the bytes the server sent (RemotePacks), and registers it
+ * as a dynamic texture. Client only, render thread only.
  *
  * Falls back to the default pack's skin, then to the vanilla Steve skin.
  */
@@ -40,7 +43,7 @@ public final class SkinManager {
     }
 
     public static ResourceLocation getTexture(KitsunePack pack) {
-        int generation = PackManager.generation();
+        int generation = PackManager.generation() * 31 + RemotePacks.generation();
         Entry entry = CACHE.get(pack.id());
         if (entry != null && entry.generation() == generation) {
             return entry.location();
@@ -55,16 +58,31 @@ public final class SkinManager {
     }
 
     private static Entry load(KitsunePack pack, int generation) {
+        if (RemotePacks.isActive()) {
+            byte[] bytes = RemotePacks.skin(pack.id());
+            if (bytes == null) {
+                return fallback(pack, generation);
+            }
+            return decode(pack, generation, new ByteArrayInputStream(bytes));
+        }
         Path file = resolveSkinFile(pack);
         if (file == null) {
             return fallback(pack, generation);
         }
-
         try {
             if (Files.size(file) > MAX_BYTES) {
                 throw new IOException("file is larger than " + MAX_BYTES + " bytes");
             }
-            try (InputStream in = Files.newInputStream(file)) {
+            return decode(pack, generation, Files.newInputStream(file));
+        } catch (IOException e) {
+            NeoKitsune.LOGGER.warn("Could not load skin for pack '{}': {}", pack.id(), e.toString());
+            return fallback(pack, generation);
+        }
+    }
+
+    private static Entry decode(KitsunePack pack, int generation, InputStream source) {
+        try {
+            try (InputStream in = source) {
                 NativeImage image = NativeImage.read(in);
                 if (image.getWidth() != 64 || image.getHeight() != 64) {
                     String size = image.getWidth() + "x" + image.getHeight();
@@ -85,7 +103,8 @@ public final class SkinManager {
 
     private static Entry fallback(KitsunePack pack, int generation) {
         if (!PackManager.DEFAULT_ID.equals(pack.id())) {
-            return new Entry(getTexture(PackManager.defaultPack()), generation, false);
+            KitsunePack fallback = RemotePacks.isActive() ? RemotePacks.get(PackManager.DEFAULT_ID) : null;
+            return new Entry(getTexture(fallback != null ? fallback : PackManager.defaultPack()), generation, false);
         }
         return new Entry(STEVE, generation, false);
     }

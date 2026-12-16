@@ -18,6 +18,8 @@ import javax.annotation.Nullable;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sevatar.neokitsune.NeoKitsune;
+import com.sevatar.neokitsune.gift.GiftTastes;
+import com.sevatar.neokitsune.mood.MoodBand;
 
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -27,7 +29,7 @@ public final class PackManager {
 
     private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final long MAX_FILE_BYTES = 64 * 1024;
-    private static final String[] DEFAULT_FILES = { "info.json", "prompt.txt", "skin.png" };
+    private static final String[] DEFAULT_FILES = { "info.json", "prompt.txt", "skin.png", "gifts.json" };
     private static final String DEFAULT_SKIN = "skin.png";
     // Skin file names stay inside the pack folder: no slashes, only a plain .png name
     private static final Pattern SKIN_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}\\.png");
@@ -80,7 +82,8 @@ public final class PackManager {
 
         // The default pack must always exist, even if its files were deleted or broken
         loaded.computeIfAbsent(DEFAULT_ID, id ->
-                new KitsunePack(id, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN));
+                new KitsunePack(id, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN, Map.of(),
+                        bundledGifts()));
 
         packs = Map.copyOf(loaded);
         generation.incrementAndGet();
@@ -94,7 +97,8 @@ public final class PackManager {
 
     public static KitsunePack defaultPack() {
         return packs.getOrDefault(DEFAULT_ID,
-                new KitsunePack(DEFAULT_ID, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN));
+                new KitsunePack(DEFAULT_ID, "Kitsune", FALLBACK_PROMPT, KitsunePack.Arms.WIDE, 1.0F, DEFAULT_SKIN,
+                        Map.of(), bundledGifts()));
     }
 
     /** Pack by id, or the default pack if unknown. */
@@ -154,7 +158,59 @@ public final class PackManager {
             skin = DEFAULT_SKIN;
         }
 
-        return new KitsunePack(id, name, prompt, arms, scale, skin);
+        // Optional per-band mood wording: "mood": { "cold": "...", "warm": "..." }
+        Map<String, String> moodTexts = new HashMap<>();
+        if (json.has("mood") && json.get("mood").isJsonObject()) {
+            JsonObject mood = json.getAsJsonObject("mood");
+            for (MoodBand band : MoodBand.values()) {
+                String text = getString(mood, band.key, "");
+                if (!text.isEmpty()) {
+                    moodTexts.put(band.key, text);
+                }
+            }
+        }
+
+        // Optional gift tastes: gifts.json in the pack folder, else the bundled default
+        GiftTastes gifts;
+        Path giftsFile = folder.resolve("gifts.json");
+        if (Files.isRegularFile(giftsFile)) {
+            try {
+                gifts = GiftTastes.parse(JsonParser.parseString(readLimited(giftsFile)).getAsJsonObject(), id);
+            } catch (Exception e) {
+                // A typo in gifts.json shouldn't take the whole character down
+                NeoKitsune.LOGGER.warn("Pack '{}' has a broken gifts.json ({}), using the default tastes", id, e.toString());
+                gifts = bundledGifts();
+            }
+        } else {
+            gifts = bundledGifts();
+        }
+
+        return new KitsunePack(id, name, prompt, arms, scale, skin, Map.copyOf(moodTexts), gifts);
+    }
+
+    @Nullable
+    private static volatile GiftTastes bundledGifts;
+
+    /** The gifts.json inside the mod jar. Used by packs that don't have their own. */
+    private static GiftTastes bundledGifts() {
+        GiftTastes cached = bundledGifts;
+        if (cached != null) {
+            return cached;
+        }
+        String resource = "/assets/" + NeoKitsune.MODID + "/default_pack/gifts.json";
+        GiftTastes parsed = GiftTastes.EMPTY;
+        try (InputStream in = PackManager.class.getResourceAsStream(resource)) {
+            if (in != null) {
+                String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                parsed = GiftTastes.parse(JsonParser.parseString(text).getAsJsonObject(), "<bundled>");
+            } else {
+                NeoKitsune.LOGGER.warn("Bundled default pack file missing from jar: {}", resource);
+            }
+        } catch (Exception e) {
+            NeoKitsune.LOGGER.warn("Could not read bundled gifts.json: {}", e.toString());
+        }
+        bundledGifts = parsed;
+        return parsed;
     }
 
     private static String readLimited(Path file) throws IOException {

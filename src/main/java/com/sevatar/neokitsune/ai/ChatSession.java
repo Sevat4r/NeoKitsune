@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 import com.sevatar.neokitsune.config.Config;
 
 /**
@@ -33,6 +35,13 @@ public class ChatSession {
             history.removeFirst();
             history.removeFirst();
         }
+    }
+
+    /** Her most recent reply, or null if she hasn't said anything yet. */
+    @Nullable
+    public String lastReply() {
+        ChatMessage last = history.peekLast();
+        return last != null && "assistant".equals(last.role()) ? last.content() : null;
     }
 
     public List<ChatMessage> snapshot() {

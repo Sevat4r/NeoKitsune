@@ -1,6 +1,9 @@
 package com.sevatar.neokitsune.ai;
 
 import java.util.List;
+import java.util.regex.Pattern;
+
+import javax.annotation.Nullable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -21,13 +24,17 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 @EventBusSubscriber(modid = NeoKitsune.MODID)
 public final class IntentClassifier {
 
-    private static final String SYSTEM_PROMPT = "You are a command classifier. Answer with one word only.";
-    // Must match the format the model was fine-tuned on
-    private static final String TEMPLATE = "You classify what a player wants from their companion in a Minecraft game. "
-            + "Reply with exactly one word from this list: \"follow\", \"stay\", \"stop\", \"none\". "
-            + "Use none for ordinary conversation. Player said: \"%s\"";
+    // Must match neokitsuneIAI/common.py (SYSTEM_PROMPT, build_user_text, clean) character for character,
+    // otherwise the fine-tuned model sees a prompt it was never trained on
+    private static final String SYSTEM_PROMPT = "You classify what a player wants from their companion in a Minecraft game. "
+            + "Reply with exactly one word from this list: follow, stay, stop, none. "
+            + "Use none for ordinary conversation.";
+    private static final int MAX_TEXT_CHARS = 300;
+    /** How the training data masks the companion's name, since names differ per pack. */
+    private static final String NAME_MASK = "<name>";
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final double TEMPERATURE = 0.0;
-    private static final int MAX_TOKENS = 5;
+    private static final int MAX_TOKENS = 8;
 
     private static volatile boolean disabled;
     // Why it was disabled, for the one-time player notice; cleared once shown
@@ -39,6 +46,7 @@ public final class IntentClassifier {
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
         reset();
+        LlmClient.checkEndpoint();
     }
 
     /** Config file edited or saved from the config screen: give a fixed model name a fresh try. */
@@ -74,17 +82,23 @@ public final class IntentClassifier {
         return notice;
     }
 
+    public static CompletableFuture<Intent> classify(String playerText) {
+        return classify(playerText, null, null);
+    }
+
     /**
      * Classifies the player's message. Call from the server thread. Never fails:
      * on any error it disables itself and completes with NONE.
+     *
+     * @param companionSaid the companion's last reply, so "yes" or "okay" make sense; may be null
+     * @param name          the companion's name, masked as &lt;name&gt; like in the training data; may be null
      */
-    public static CompletableFuture<Intent> classify(String playerText) {
+    public static CompletableFuture<Intent> classify(String playerText, @Nullable String companionSaid,
+                                                     @Nullable String name) {
         String model = Config.INTENT_MODEL.get();
-        // Keep the quoted player text from breaking out of its quotes
-        String safeText = playerText.replace("\"", "'");
         List<ChatMessage> request = List.of(
                 new ChatMessage("system", SYSTEM_PROMPT),
-                new ChatMessage("user", String.format(TEMPLATE, safeText)));
+                new ChatMessage("user", buildUserText(mask(playerText, name), mask(companionSaid, name))));
 
         return LlmClient.chat(model, request, TEMPERATURE, MAX_TOKENS)
                 .thenApply(Intent::parse)
@@ -95,6 +109,30 @@ public final class IntentClassifier {
                     disable(model, cause);
                     return Intent.NONE;
                 });
+    }
+
+    /** Same as build_user_text in common.py. */
+    static String buildUserText(String text, @Nullable String context) {
+        String cleaned = clean(text);
+        if (context != null && !context.isBlank()) {
+            return "Companion said: " + clean(context) + "\nPlayer said: " + cleaned;
+        }
+        return "Player said: " + cleaned;
+    }
+
+    /** Same as clean in common.py: collapse whitespace, then cap the length. */
+    static String clean(String text) {
+        String collapsed = WHITESPACE.matcher(text).replaceAll(" ").trim();
+        return collapsed.length() > MAX_TEXT_CHARS ? collapsed.substring(0, MAX_TEXT_CHARS) : collapsed;
+    }
+
+    @Nullable
+    private static String mask(@Nullable String text, @Nullable String name) {
+        if (text == null || name == null || name.isBlank()) {
+            return text;
+        }
+        return Pattern.compile(Pattern.quote(name.trim()), Pattern.CASE_INSENSITIVE)
+                .matcher(text).replaceAll(NAME_MASK);
     }
 
     private static void disable(String model, Throwable cause) {

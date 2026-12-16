@@ -51,7 +51,7 @@ public final class ChatService {
         }
 
         // Intent first, so the spoken reply can match what the Kitsune actually does
-        IntentClassifier.classify(text).whenComplete((intent, error) -> server.execute(() -> {
+        IntentClassifier.classify(text, session.lastReply(), name).whenComplete((intent, error) -> server.execute(() -> {
             showDisableNotice(player);
             if (kitsune.isRemoved()) {
                 session.setBusy(false);
@@ -97,7 +97,7 @@ public final class ChatService {
 
         session.setBusy(true);
 
-        IntentClassifier.classify(text).whenComplete((intent, error) -> server.execute(() -> {
+        IntentClassifier.classify(text, session.lastReply(), primaryName).whenComplete((intent, error) -> server.execute(() -> {
             showDisableNotice(player);
             Intent applied = intent != null ? intent : Intent.NONE;
 
@@ -109,10 +109,15 @@ public final class ChatService {
                     continue;
                 }
                 k.applyIntent(applied, player);
-                others.add(k.getCharacterName());
-                player.sendSystemMessage(Component.translatable(
-                        "message.neokitsune.group." + applied.name().toLowerCase(Locale.ROOT),
-                        k.getCharacterName()).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                boolean obeyed = k.followsOrder(applied);
+                if (obeyed) {
+                    others.add(k.getCharacterName());
+                }
+                String key = obeyed
+                        ? "message.neokitsune.group." + applied.name().toLowerCase(Locale.ROOT)
+                        : "message.neokitsune.group.refused";
+                player.sendSystemMessage(Component.translatable(key, k.getCharacterName())
+                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
             }
             if (applied != Intent.NONE) {
                 NeoKitsune.LOGGER.debug("Group intent {} applied to {} companions", applied, others.size() + 1);
@@ -123,7 +128,7 @@ public final class ChatService {
                 return;
             }
             String note = primary.applyIntent(applied, player);
-            if (note != null && !others.isEmpty()) {
+            if (note != null && !others.isEmpty() && primary.followsOrder(applied)) {
                 note += " The other companions nearby (" + String.join(", ", others) + ") did the same.";
             }
             sendChat(primary, player, text, note);
@@ -148,16 +153,33 @@ public final class ChatService {
             return;
         }
 
+        // The system prompt is only the static personality, so LM Studio can reuse its cache.
         String systemPrompt = kitsune.buildSystemPrompt();
+
+        // Things that change per message go right next to the new message, where a small model
+        // pays the most attention: mood (none when neutral), gifts since her last reply, and the
+        // intent note. Earlier replies in the history were in another mood, so this must win over them.
+        StringBuilder cue = new StringBuilder();
+        String moodText = kitsune.buildMoodText();
+        if (moodText != null) {
+            cue.append(moodText);
+        }
+        String giftNote = kitsune.takeGiftNote();
+        if (giftNote != null) {
+            note = note != null ? giftNote + " " + note : giftNote;
+        }
         if (note != null) {
-            systemPrompt += "\n\n(" + note + " Mention it naturally in your reply.)";
+            if (!cue.isEmpty()) {
+                cue.append(' ');
+            }
+            cue.append(note).append(" Mention it naturally in your reply.");
         }
 
         // Static part first (personality), then history, then the new message
         List<ChatMessage> request = new ArrayList<>();
         request.add(new ChatMessage("system", systemPrompt));
         request.addAll(session.snapshot());
-        request.add(new ChatMessage("user", text));
+        request.add(new ChatMessage("user", withCue(text, cue)));
 
         LlmClient.chat(request).whenComplete((reply, error) -> server.execute(() -> {
             session.setBusy(false);
@@ -185,6 +207,19 @@ public final class ChatService {
             session.addExchange(text, cleaned);
             player.sendSystemMessage(whisperFrom(name, cleaned));
         }));
+    }
+
+    /**
+     * The player's message with an out-of-character note in front of it. Kept in the user message
+     * rather than as a second system message, because some chat templates (e.g. Qwen3) reject
+     * system messages after the first. History stores only the plain text.
+     */
+    private static String withCue(String text, CharSequence cue) {
+        if (cue.isEmpty()) {
+            return text;
+        }
+        return "[Note for this reply only, not said by the player: " + cue
+                + " Your mood now matters more than the tone of your earlier replies.]\n\n" + text;
     }
 
     /** Vanilla "<name> whispers to you: <text>" style, only for the speaker. */

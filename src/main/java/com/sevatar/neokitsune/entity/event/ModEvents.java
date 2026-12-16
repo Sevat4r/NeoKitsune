@@ -16,6 +16,11 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import com.sevatar.neokitsune.item.KitsuneSoulItem;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
@@ -69,6 +74,32 @@ public class ModEvents {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
                 event.accept(ModEntities.KITSUNE_SPAWN_EGG);
             }
+            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+                event.accept(ModEntities.KITSUNE_SOUL);
+            }
+        }
+
+        // Stored under the vanilla "PlayerPersisted" tag so it survives death and respawn
+        private static final String GIFT_FLAG = NeoKitsune.MODID + ":received_soul";
+
+        /** First join: a soul gem holding a new Kitsune of the player's own, given once per player. */
+        @SubscribeEvent
+        public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+            Player player = event.getEntity();
+            if (!(player.level() instanceof ServerLevel level)) {
+                return;
+            }
+            CompoundTag data = player.getPersistentData();
+            CompoundTag persisted = data.getCompound(Player.PERSISTED_NBT_TAG);
+            if (persisted.getBoolean(GIFT_FLAG)) {
+                return;
+            }
+            ItemStack gift = KitsuneSoulItem.withNewKitsune(level, player, ModEntities.KITSUNE_SOUL.get());
+            if (!player.getInventory().add(gift)) {
+                player.drop(gift, false);
+            }
+            persisted.putBoolean(GIFT_FLAG, true);
+            data.put(Player.PERSISTED_NBT_TAG, persisted);
         }
     }
 
