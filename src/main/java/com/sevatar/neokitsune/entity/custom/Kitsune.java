@@ -136,6 +136,34 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         return this.mood;
     }
 
+    /**
+     * Applies the player's expressed emotion to this companion's relationship mood.
+     * Positive emotions only help once the relationship is at least neutral; affection
+     * cannot instantly repair distrust. Called on the server thread.
+     */
+    public void reactToPlayerEmotion(Emotion emotion, Player speaker) {
+        if (!isOwnedBy(speaker) || emotion == Emotion.NONE) {
+            return;
+        }
+        long now = this.level().getGameTime();
+        if (now - this.lastChatEmotionTick < CHAT_EMOTION_COOLDOWN) {
+            return;
+        }
+        this.lastChatEmotionTick = now;
+
+        MoodBand band = this.mood.band();
+        int delta = switch (emotion) {
+            case AFFECTIONATE -> (band == MoodBand.NEUTRAL || band == MoodBand.WARM) ? 2 : 0;
+            case PLAYFUL -> (band == MoodBand.NEUTRAL || band == MoodBand.WARM) ? 1 : 0;
+            case ANGRY -> -5;
+            case FRUSTRATED -> -2;
+            case NONE -> 0;
+        };
+        if (delta != 0) {
+            reactToMood(this.mood.change(delta));
+        }
+    }
+
     // Gifts (see receiveGift). The tracker is saved; pending notes are for her next chat reply only.
     private final GiftTracker giftTracker = new GiftTracker();
     private static final int MAX_GIFT_NOTES = 3;
