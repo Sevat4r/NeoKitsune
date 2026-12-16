@@ -38,7 +38,7 @@ public final class ModCommands {
         dispatcher.register(Commands.literal("neokitsune")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("reload")
-                        .executes(ctx -> reloadPacks(ctx) + reloadIntent(ctx))
+                        .executes(ctx -> reloadPacks(ctx) + reloadIntent(ctx) + reloadEmotion(ctx))
                         .then(Commands.literal("packs").executes(ModCommands::reloadPacks))
                         .then(Commands.literal("intent").executes(ModCommands::reloadIntent))
                         .then(Commands.literal("emotion").executes(ModCommands::reloadEmotion))));
