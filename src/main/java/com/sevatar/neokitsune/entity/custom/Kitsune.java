@@ -55,6 +55,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -432,10 +435,34 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
 
     // ---------------------------------------------------------------- health
 
+    // Her size comes from the pack (info.json "scale"), applied as a scale attribute modifier so the
+    // hitbox, eye height, shadow and model all follow. The attribute syncs to clients by itself.
+    private static final ResourceLocation PACK_SCALE_ID =
+            ResourceLocation.fromNamespaceAndPath(com.sevatar.neokitsune.NeoKitsune.MODID, "pack_scale");
+
+    /** Server side. Cheap when nothing changed; picks up renames and pack reloads. */
+    private void updatePackScale() {
+        AttributeInstance scale = this.getAttribute(Attributes.SCALE);
+        if (scale == null) {
+            return;
+        }
+        double wanted = KitsunePack.clampScale(getPack().scale()) - 1.0;
+        AttributeModifier current = scale.getModifier(PACK_SCALE_ID);
+        if (wanted == 0.0) {
+            if (current != null) {
+                scale.removeModifier(PACK_SCALE_ID);
+            }
+        } else if (current == null || current.amount() != wanted) {
+            scale.addOrUpdateTransientModifier(
+                    new AttributeModifier(PACK_SCALE_ID, wanted, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        }
+    }
+
     @Override
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide && this.isAlive()) {
+            updatePackScale();
             reactToMood(this.mood.tick(this::isOwnerNear));
             boolean regen = this.level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION);
             if (regen && this.getHealth() < this.getMaxHealth()) {

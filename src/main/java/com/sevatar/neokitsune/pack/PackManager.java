@@ -150,7 +150,12 @@ public final class PackManager {
                 ? KitsunePack.Arms.SLIM
                 : KitsunePack.Arms.WIDE;
 
-        float scale = Math.max(0.5F, Math.min(2.0F, getFloat(json, "scale", 1.0F)));
+        float rawScale = getFloat(json, "scale", 1.0F);
+        float scale = KitsunePack.clampScale(rawScale);
+        if (scale != rawScale) {
+            NeoKitsune.LOGGER.warn("Pack '{}' scale {} is outside {}..{}, using {}", id, rawScale,
+                    KitsunePack.MIN_SCALE, KitsunePack.MAX_SCALE, scale);
+        }
 
         String skin = getString(json, "skin", DEFAULT_SKIN);
         if (!SKIN_PATTERN.matcher(skin).matches()) {

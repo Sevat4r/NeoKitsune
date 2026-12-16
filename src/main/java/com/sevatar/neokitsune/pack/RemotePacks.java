@@ -57,7 +57,7 @@ public final class RemotePacks {
             return; // left over from an older sync
         }
         pendingPacks.put(id, new KitsunePack(id, name, "", slim ? KitsunePack.Arms.SLIM : KitsunePack.Arms.WIDE,
-                Math.max(0.5F, Math.min(2.0F, scale)), "skin.png", Map.of(), GiftTastes.EMPTY));
+                KitsunePack.clampScale(scale), "skin.png", Map.of(), GiftTastes.EMPTY));
         if (skin.length > 0) {
             pendingSkins.put(id, skin);
         }

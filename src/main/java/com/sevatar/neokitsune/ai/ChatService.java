@@ -135,6 +135,29 @@ public final class ChatService {
         }));
     }
 
+    /**
+     * A roleplay action ("!gave a cake to Aoi"). She reacts in character, colored by her current
+     * mood, but nothing happens in the game: no intent detection, no mood change, no items.
+     * Must be called on the server thread.
+     */
+    public static void handleAction(Kitsune kitsune, ServerPlayer player, String action) {
+        ChatSession session = kitsune.getChatSession();
+        if (session.isBusy()) {
+            player.sendSystemMessage(Component.literal("<" + kitsune.getCharacterName() + "> ...")
+                    .withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        String trimmed = action.length() > MAX_INPUT_CHARS ? action.substring(0, MAX_INPUT_CHARS) : action;
+        String playerName = player.getName().getString();
+        // Stored in history as an action, so later replies remember it was done, not said
+        String text = "*" + playerName + " " + trimmed + "*";
+        String note = "This is an action " + playerName + " does, not something they say. "
+                + "React to it in character, briefly, the way you feel about them right now. "
+                + "It is roleplay only: don't describe yourself doing game actions you can't do.";
+        session.setBusy(true);
+        sendChat(kitsune, player, text, note, false);
+    }
+
     private static void showDisableNotice(ServerPlayer player) {
         String notice = IntentClassifier.takeNotice();
         if (notice != null) {
@@ -143,8 +166,16 @@ public final class ChatService {
         }
     }
 
-    /** Asks the chat model for a reply and delivers it. Expects the session to be marked busy. */
     private static void sendChat(Kitsune kitsune, ServerPlayer player, String text, @Nullable String note) {
+        sendChat(kitsune, player, text, note, true);
+    }
+
+    /**
+     * Asks the chat model for a reply and delivers it. Expects the session to be marked busy.
+     * mentionNote: the note is an event to bring up ("you started following"), not an instruction.
+     */
+    private static void sendChat(Kitsune kitsune, ServerPlayer player, String text, @Nullable String note,
+                                 boolean mentionNote) {
         MinecraftServer server = player.getServer();
         ChatSession session = kitsune.getChatSession();
         String name = kitsune.getCharacterName();
@@ -172,7 +203,10 @@ public final class ChatService {
             if (!cue.isEmpty()) {
                 cue.append(' ');
             }
-            cue.append(note).append(" Mention it naturally in your reply.");
+            cue.append(note);
+            if (mentionNote) {
+                cue.append(" Mention it naturally in your reply.");
+            }
         }
 
         // Static part first (personality), then history, then the new message

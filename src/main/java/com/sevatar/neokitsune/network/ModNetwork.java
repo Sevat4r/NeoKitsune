@@ -29,6 +29,9 @@ public final class ModNetwork {
             "(?<![A-Za-z0-9])(everyone|everybody|all of you|you all|y'all)(?![A-Za-z0-9])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /** Messages starting with this are roleplay actions, e.g. "!hugs Aoi". */
+    private static final String ACTION_PREFIX = "!";
+
     private ModNetwork() {
     }
 
@@ -52,6 +55,23 @@ public final class ModNetwork {
             }
             String text = payload.text().trim();
             if (text.isEmpty()) {
+                return;
+            }
+            // "!gave a cake to Aoi": a roleplay action, not speech. Only she reacts; nothing changes in game.
+            if (text.startsWith(ACTION_PREFIX)) {
+                String action = text.substring(ACTION_PREFIX.length()).trim();
+                if (action.isEmpty()) {
+                    return;
+                }
+                Kitsune target = findTarget(player, action);
+                if (target == null) {
+                    player.sendSystemMessage(Component.translatable("message.neokitsune.no_listener")
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                    return;
+                }
+                player.sendSystemMessage(Component.translatable("message.neokitsune.action",
+                        player.getName().getString(), action).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                ChatService.handleAction(target, player, action);
                 return;
             }
             if (isGroupAddress(text)) {

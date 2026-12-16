@@ -98,5 +98,6 @@
   "item.neokitsune.debug_mood_inspect.tooltip": "Right-click a Kitsune: show her exact mood",
   "item.neokitsune.debug.tooltip": "Debug tool (creative or op only)",
   "message.neokitsune.debug.mood": "%s: mood %s (%s)",
-  "message.neokitsune.debug.no_permission": "Debug tools need creative mode or operator permission"
+  "message.neokitsune.debug.no_permission": "Debug tools need creative mode or operator permission",
+  "message.neokitsune.action": "* %s %s"
 }
