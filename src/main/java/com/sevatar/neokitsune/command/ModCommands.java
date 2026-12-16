@@ -23,8 +23,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 /**
  * /neokitsune reload [packs|intent|emotion]
  *
- * Config values need no command: FML re-reads the toml when it changes on disk,
- * and that also re-enables intent detection (see IntentClassifier.ConfigEvents).
+ * FML re-reads the toml when it changes on disk; config reload re-enables both classifiers.
+ * The explicit reload subcommands also test the configured model endpoint.
  */
 @EventBusSubscriber(modid = NeoKitsune.MODID)
 public final class ModCommands {
