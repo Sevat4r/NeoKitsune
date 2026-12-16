@@ -10,6 +10,8 @@ import javax.annotation.Nullable;
 import com.sevatar.neokitsune.ai.ChatSession;
 import com.sevatar.neokitsune.ai.Intent;
 import com.sevatar.neokitsune.item.KitsuneSoulItem;
+import com.sevatar.neokitsune.item.SpiritOfudaItem;
+import com.sevatar.neokitsune.entity.ModEntities;
 import com.sevatar.neokitsune.menu.CompanionMenu;
 import com.sevatar.neokitsune.gift.GearScore;
 import com.sevatar.neokitsune.gift.GiftMark;
@@ -517,6 +519,56 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     private void spawnParticles(SimpleParticleType type, int count, double spread) {
         if (this.level() instanceof ServerLevel level) {
             level.sendParticles(type, this.getX(), this.getY(0.7), this.getZ(), count, spread, 0.2, spread, 0.1);
+        }
+    }
+
+    /**
+     * An owned Kitsune leaves a Spirit Ofuda holding all of her, inventory and gear included,
+     * so nothing else drops. Runs after the death event, so a cancelled death never gets here.
+     */
+    @Override
+    protected void dropAllDeathLoot(ServerLevel level, DamageSource source) {
+        if (this.ownerUUID != null) {
+            leaveSpirit(level);
+        }
+        super.dropAllDeathLoot(level, source);
+    }
+
+    private void leaveSpirit(ServerLevel level) {
+        // Entity.save refuses passengers
+        this.stopRiding();
+        this.ejectPassengers();
+        if (this.isLeashed()) {
+            this.dropLeash(true, true);
+        }
+        this.setTarget(null);
+        CompoundTag tag = new CompoundTag();
+        if (!this.save(tag)) {
+            return;
+        }
+        // Everything is in the ofuda now; empty her so the normal drops find nothing
+        for (int i = 0; i < this.inventory.getContainerSize(); i++) {
+            if (CompanionInventory.isStorage(i)) {
+                this.inventory.removeItemNoUpdate(i);
+            }
+        }
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            this.setItemSlot(slot, ItemStack.EMPTY);
+        }
+
+        ItemStack ofuda = SpiritOfudaItem.of(ModEntities.SPIRIT_OFUDA.get(), this, tag);
+        net.minecraft.world.entity.item.ItemEntity drop = this.spawnAtLocation(ofuda, 0.5F);
+        if (drop != null) {
+            drop.setUnlimitedLifetime();
+            drop.setInvulnerable(true);
+        }
+        level.sendParticles(ParticleTypes.SOUL, this.getX(), this.getY(0.5), this.getZ(), 20, 0.3, 0.5, 0.3, 0.02);
+
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(this.ownerUUID);
+        if (owner != null) {
+            BlockPos pos = this.blockPosition();
+            owner.sendSystemMessage(ChatService.whisperFrom(getCharacterName(),
+                    Component.translatable("message.neokitsune.ofuda.died", pos.getX(), pos.getY(), pos.getZ())));
         }
     }
 

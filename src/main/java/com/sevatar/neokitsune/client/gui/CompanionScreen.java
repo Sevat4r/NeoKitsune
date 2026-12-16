@@ -40,6 +40,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final int BUTTON_HEIGHT = 14;
     // Space between the panel's outer edge and the Give button (3 px bevel + 2 px of clear grey)
     private static final int PANEL_INSET = 5;
+    // Order buttons: first one this far below the top of the order panel, then one per step
+    private static final int ORDER_FIRST_BUTTON_Y = 18;
+    private static final int ORDER_STEP = BUTTON_HEIGHT + 2;
 
     // Mood heart left of the HP text, using the vanilla HUD heart sprites
     private static final int HEART_SIZE = 9;
@@ -67,6 +70,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     private Button armorButton;
     private Button giveButton;
+    private Button followButton;
+    private Button stayButton;
+    private Button stopButton;
 
     public CompanionScreen(CompanionMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -100,6 +106,23 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 .build();
         this.addRenderableWidget(this.giveButton);
         updateGiveButton();
+
+        int orderWidth = CompanionMenu.PANEL_WIDTH - 2 * PANEL_INSET;
+        int orderX = this.leftPos + CompanionMenu.PANEL_X + PANEL_INSET;
+        int orderY = this.topPos + CompanionMenu.ORDER_PANEL_Y + ORDER_FIRST_BUTTON_Y;
+        this.followButton = orderButton("follow", CompanionMenu.BUTTON_FOLLOW, orderX, orderY, orderWidth);
+        this.stayButton = orderButton("stay", CompanionMenu.BUTTON_STAY, orderX, orderY + ORDER_STEP, orderWidth);
+        this.stopButton = orderButton("stop", CompanionMenu.BUTTON_STOP, orderX, orderY + 2 * ORDER_STEP, orderWidth);
+    }
+
+    /** One order button; the server applies the order, so the click only sends the button id. */
+    private Button orderButton(String key, int buttonId, int x, int y, int width) {
+        Button button = Button.builder(Component.translatable("screen.neokitsune.companion.order." + key), b ->
+                        this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, buttonId))
+                .bounds(x, y, width, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.order." + key + ".tooltip")))
+                .build();
+        return this.addRenderableWidget(button);
     }
 
     private Component armorLabel() {
@@ -122,6 +145,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        highlightActiveOrder(graphics);
         this.renderTooltip(graphics, mouseX, mouseY);
         // Help for the empty gift slot (filled slots show the item's own tooltip)
         if (this.hoveredSlot instanceof CompanionMenu.GiftSlot && !this.hoveredSlot.hasItem()
@@ -140,6 +164,19 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                             Component.translatable("mood.neokitsune." + band.key)),
                     Component.translatable("mood.neokitsune." + band.key + ".hint")
                             .withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+        }
+    }
+
+    /** Gold frame around the order she is following now. Stop is an action, not a state, so it never lights up. */
+    private void highlightActiveOrder(GuiGraphics graphics) {
+        Button active = switch (this.menu.getCommand()) {
+            case FOLLOW -> this.followButton;
+            case STAY -> this.stayButton;
+            default -> null;
+        };
+        if (active != null) {
+            graphics.renderOutline(active.getX() - 1, active.getY() - 1,
+                    active.getWidth() + 2, active.getHeight() + 2, GOLD);
         }
     }
 
@@ -163,19 +200,27 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         graphics.blit(CHEST_TEXTURE, x, y, 0, 0, CompanionMenu.CHEST_WIDTH, rows * 18 + 17);
         graphics.blit(CHEST_TEXTURE, x, y + rows * 18 + 17, 0, 126, CompanionMenu.CHEST_WIDTH, 96);
         renderGiftPanel(graphics, x + CompanionMenu.PANEL_X, y);
+        renderPanelFrame(graphics, x + CompanionMenu.PANEL_X, y + CompanionMenu.ORDER_PANEL_Y,
+                CompanionMenu.PANEL_WIDTH, CompanionMenu.ORDER_PANEL_HEIGHT);
     }
 
     /** A small vanilla-style panel with one slot, drawn with fills so no texture is needed. */
     private void renderGiftPanel(GuiGraphics graphics, int px, int py) {
-        int w = CompanionMenu.PANEL_WIDTH;
-        int h = CompanionMenu.PANEL_HEIGHT;
+        renderPanelFrame(graphics, px, py, CompanionMenu.PANEL_WIDTH, CompanionMenu.PANEL_HEIGHT);
+        renderGiftSlot(graphics);
+    }
+
+    /** The vanilla-style bevelled frame shared by the side panels. */
+    private void renderPanelFrame(GuiGraphics graphics, int px, int py, int w, int h) {
         graphics.fill(px, py, px + w, py + h, PANEL_BORDER);
         graphics.fill(px + 1, py + 1, px + w - 1, py + h - 1, PANEL_FILL);
         graphics.fill(px + 1, py + 1, px + w - 2, py + 3, PANEL_LIGHT);
         graphics.fill(px + 1, py + 1, px + 3, py + h - 2, PANEL_LIGHT);
         graphics.fill(px + 2, py + h - 3, px + w - 1, py + h - 1, PANEL_SHADOW);
         graphics.fill(px + w - 3, py + 2, px + w - 1, py + h - 1, PANEL_SHADOW);
+    }
 
+    private void renderGiftSlot(GuiGraphics graphics) {
         int sx = this.leftPos + CompanionMenu.GIFT_SLOT_X;
         int sy = this.topPos + CompanionMenu.GIFT_SLOT_Y;
         // Slot well: dark top-left, white bottom-right, grey inside
@@ -219,6 +264,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         Component gift = Component.translatable("screen.neokitsune.companion.gift");
         int giftX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(gift)) / 2;
         graphics.drawString(this.font, gift, giftX, 7, LABEL_COLOR, false);
+
+        Component orders = Component.translatable("screen.neokitsune.companion.orders");
+        int ordersX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(orders)) / 2;
+        graphics.drawString(this.font, orders, ordersX, CompanionMenu.ORDER_PANEL_Y + 7, LABEL_COLOR, false);
 
         // Gold corner on equipment she was given (drawn over the items)
         for (int i = 0; i < CompanionMenu.SIZE; i++) {

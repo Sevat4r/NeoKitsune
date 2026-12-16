@@ -2,10 +2,13 @@ package com.sevatar.neokitsune.menu;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import com.sevatar.neokitsune.ai.ChatService;
+import com.sevatar.neokitsune.ai.Intent;
 import com.sevatar.neokitsune.gift.GearScore;
 import com.sevatar.neokitsune.gift.GiftMark;
 import com.sevatar.neokitsune.item.ModDataComponents;
@@ -14,7 +17,9 @@ import com.sevatar.neokitsune.mood.MoodBand;
 import com.sevatar.neokitsune.entity.custom.CompanionInventory;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -46,14 +51,20 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int SIZE = CompanionInventory.SIZE;
     public static final int BUTTON_TOGGLE_ARMOR = 0;
     public static final int BUTTON_GIVE = 1;
+    public static final int BUTTON_FOLLOW = 2;
+    public static final int BUTTON_STAY = 3;
+    public static final int BUTTON_STOP = 4;
 
     public static final int GIFT_SLOT = SIZE;
     private static final int PLAYER_START = GIFT_SLOT + 1;
     /** Side panel to the right of the chest-sized area, in screen coordinates relative to the GUI. */
     public static final int CHEST_WIDTH = 176;
     public static final int PANEL_X = CHEST_WIDTH + 2;
-    public static final int PANEL_WIDTH = 36;
+    public static final int PANEL_WIDTH = 46;
     public static final int PANEL_HEIGHT = 62;
+    /** Second panel under the gift panel, holding the Follow / Stay / Stop buttons. */
+    public static final int ORDER_PANEL_Y = PANEL_HEIGHT + 2;
+    public static final int ORDER_PANEL_HEIGHT = 69;
     public static final int GIFT_SLOT_X = PANEL_X + (PANEL_WIDTH - 16) / 2;
     public static final int GIFT_SLOT_Y = 20;
 
@@ -61,7 +72,8 @@ public class CompanionMenu extends AbstractContainerMenu {
     private static final int STAT_MAX_HEALTH = 1;  // x10
     private static final int STAT_ARMOR_VISIBLE = 2;
     private static final int STAT_MOOD_BAND = 3;   // MoodBand ordinal; the raw value stays server side
-    private static final int STAT_COUNT = 4;
+    private static final int STAT_COMMAND = 4;     // Kitsune.Command ordinal (IDLE = 0, so unsynced reads as idle)
+    private static final int STAT_COUNT = 5;
 
     private final Container container;
     private final ContainerData stats;
@@ -93,6 +105,7 @@ public class CompanionMenu extends AbstractContainerMenu {
                     case STAT_ARMOR_VISIBLE -> kitsune.isArmorVisible() ? 1 : 0;
                     // Stored relative to NEUTRAL, so the unsynced default 0 reads as neutral
                     case STAT_MOOD_BAND -> kitsune.getMood().band().ordinal() - MoodBand.NEUTRAL.ordinal();
+                    case STAT_COMMAND -> kitsune.getCommand().ordinal();
                     default -> 0;
                 };
             }
@@ -232,6 +245,13 @@ public class CompanionMenu extends AbstractContainerMenu {
         return ordinal >= 0 && ordinal < bands.length ? bands[ordinal] : MoodBand.NEUTRAL;
     }
 
+    /** Her current standing order, synced from the server (IDLE until the first sync). */
+    public Kitsune.Command getCommand() {
+        Kitsune.Command[] commands = Kitsune.Command.values();
+        int ordinal = this.stats.get(STAT_COMMAND);
+        return ordinal >= 0 && ordinal < commands.length ? commands[ordinal] : Kitsune.Command.IDLE;
+    }
+
     // ----------------------------------------------------------- actions
 
     @Override
@@ -239,6 +259,18 @@ public class CompanionMenu extends AbstractContainerMenu {
         if (id == BUTTON_TOGGLE_ARMOR && this.kitsune != null) {
             this.kitsune.setArmorVisible(!this.kitsune.isArmorVisible());
             return true;
+        }
+        if (this.kitsune != null && player instanceof ServerPlayer orderer) {
+            Intent order = switch (id) {
+                case BUTTON_FOLLOW -> Intent.FOLLOW;
+                case BUTTON_STAY -> Intent.STAY;
+                case BUTTON_STOP -> Intent.STOP;
+                default -> null;
+            };
+            if (order != null) {
+                giveOrder(orderer, order);
+                return true;
+            }
         }
         if (id == BUTTON_GIVE && this.kitsune != null && player instanceof ServerPlayer serverPlayer) {
             ItemStack offered = this.giftContainer.getItem(0);
@@ -258,6 +290,34 @@ public class CompanionMenu extends AbstractContainerMenu {
             return true;
         }
         return false;
+    }
+
+    /**
+     * An order from a button, same rules as one given in chat (so her mood still applies), but with
+     * fixed lines instead of a language model reply. Owner only.
+     */
+    private void giveOrder(ServerPlayer player, Intent order) {
+        Kitsune k = this.kitsune;
+        if (k == null || k.isRemoved() || !k.isOwnedBy(player)) {
+            return;
+        }
+        String name = k.getCharacterName();
+        String orderKey = order.name().toLowerCase(Locale.ROOT);
+        if (k.followsOrder(order)) {
+            player.sendSystemMessage(Component.translatable("message.neokitsune.order.already", name)
+                    .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+            return;
+        }
+        k.applyIntent(order, player);
+        if (k.followsOrder(order)) {
+            // Same status lines as group orders in chat
+            player.sendSystemMessage(Component.translatable("message.neokitsune.group." + orderKey, name)
+                    .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+        } else {
+            // She refused because of her mood: a fixed line in her voice
+            String key = "message.neokitsune.order.refuse." + orderKey + "." + k.getRandom().nextInt(2);
+            player.sendSystemMessage(ChatService.whisperFrom(name, Component.translatable(key)));
+        }
     }
 
     @Override

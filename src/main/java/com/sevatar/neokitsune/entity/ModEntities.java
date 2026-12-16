@@ -4,6 +4,7 @@ import com.sevatar.neokitsune.NeoKitsune;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 import com.sevatar.neokitsune.item.DebugMoodItem;
 import com.sevatar.neokitsune.item.KitsuneSoulItem;
+import com.sevatar.neokitsune.item.SpiritOfudaItem;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
@@ -34,6 +35,11 @@ public class ModEntities {
 
     public static final DeferredItem<KitsuneSoulItem> KITSUNE_SOUL =
             ITEMS.register("kitsune_soul", () -> new KitsuneSoulItem(new Item.Properties().stacksTo(1)));
+
+    // Dropped by an owned Kitsune on death; not craftable
+    public static final DeferredItem<SpiritOfudaItem> SPIRIT_OFUDA =
+            ITEMS.register("spirit_ofuda", () -> new SpiritOfudaItem(new Item.Properties()
+                    .stacksTo(1).fireResistant().rarity(net.minecraft.world.item.Rarity.RARE)));
 
     // Debug tools for testing mood (creative tab only, not craftable)
     public static final DeferredItem<DebugMoodItem> DEBUG_MOOD_RAISE = debugMood("debug_mood_raise", DebugMoodItem.Mode.RAISE);

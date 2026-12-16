@@ -52,5 +52,10 @@ public class Config {
             .comment("Replies longer than this are cut off")
             .defineInRange("maxReplyChars", 400, 50, 2000);
 
+    public static final ModConfigSpec.IntValue RESURRECT_LEVELS = BUILDER
+            .comment("Experience levels it costs to bring a fallen Kitsune back with her Spirit Ofuda "
+                    + "(used on a lit soul campfire). Free in creative")
+            .defineInRange("resurrectLevels", 5, 0, 100);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 }

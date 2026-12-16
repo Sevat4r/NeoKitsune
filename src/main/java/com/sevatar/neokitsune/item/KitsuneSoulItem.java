@@ -140,17 +140,13 @@ public class KitsuneSoulItem extends Item {
                 : clicked.relative(face);
 
         CompoundTag tag = stack.get(ModDataComponents.STORED_KITSUNE.get()).copyTag();
-        Optional<Entity> created = EntityType.create(tag, server);
-        if (created.isEmpty() || !(created.get() instanceof Kitsune kitsune)) {
+        Kitsune kitsune = createFromTag(server, tag);
+        if (kitsune == null) {
             return InteractionResult.FAIL;
         }
         Player player = context.getPlayer();
         float yaw = player != null ? player.getYRot() + 180.0F : kitsune.getYRot();
-        kitsune.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, yaw, 0.0F);
-        kitsune.setYHeadRot(yaw);
-        kitsune.setYBodyRot(yaw);
-        kitsune.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-        kitsune.fallDistance = 0.0F;
+        placeAt(kitsune, pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, yaw);
 
         // Fails if an entity with the same UUID already exists; keep it stored then
         if (!server.addFreshEntity(kitsune)) {
@@ -168,6 +164,22 @@ public class KitsuneSoulItem extends Item {
                 kitsune.getX(), kitsune.getY(0.5), kitsune.getZ(), 30, 0.3, 0.5, 0.3, 0.5);
         level.gameEvent(player, GameEvent.ENTITY_PLACE, pos);
         return InteractionResult.CONSUME;
+    }
+
+    /** Rebuilds a saved Kitsune (not yet added to the world), or null if the data isn't one. */
+    @Nullable
+    public static Kitsune createFromTag(ServerLevel level, CompoundTag tag) {
+        Optional<Entity> created = EntityType.create(tag, level);
+        return created.isPresent() && created.get() instanceof Kitsune kitsune ? kitsune : null;
+    }
+
+    /** Puts a rebuilt Kitsune at a spot, facing the given way, at rest. */
+    public static void placeAt(Kitsune kitsune, double x, double y, double z, float yaw) {
+        kitsune.moveTo(x, y, z, yaw, 0.0F);
+        kitsune.setYHeadRot(yaw);
+        kitsune.setYBodyRot(yaw);
+        kitsune.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        kitsune.fallDistance = 0.0F;
     }
 
     // ---------------------------------------------------------------- tooltip

@@ -38,6 +38,12 @@ public final class ModDataComponents {
                     .persistent(Codec.STRING)
                     .networkSynchronized(ByteBufCodecs.STRING_UTF8));
 
+    /** Who may bring back the Kitsune in a Spirit Ofuda (her owner when she died). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> SPIRIT_OWNER =
+            COMPONENTS.registerComponentType("spirit_owner", b -> b
+                    .persistent(UUIDUtil.CODEC)
+                    .networkSynchronized(UUIDUtil.STREAM_CODEC));
+
     /** Equipment given through the gift slot (see GiftMark). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GiftMark>> GIFT =
             COMPONENTS.registerComponentType("gift", b -> b
