@@ -9,6 +9,7 @@ Neo Kitsune adds a kitsune companion who follows you, fights at your side, remem
 ## Talking to her
 - Press **B** (you can rebind it under *Neo Kitsune* in Controls), type a message and press Enter. Any of your Kitsune within 16 blocks will hear you.
 - She answers as a whisper in chat. You can also tell her what to do in plain words, like "follow me" or "wait here". This only works if the server has an `intentModel` set.
+- Her mood can also react to the emotion in your messages. With an `emotionModel` configured, she can recognize affection, playfulness, anger and frustration directed at her. Ordinary conversation and frustration about unrelated game events do not count.
 - Chat needs an OpenAI-compatible endpoint, such as LM Studio running locally. See **Config** below.
 
 ## Taking care of her
@@ -47,11 +48,14 @@ Her mood goes **Hostile → Cold → Neutral → Warm → Devoted**. You can see
 These settings are in `config/neokitsune-common.toml`, or in game under Mods → Neo Kitsune → Config.
 - `apiUrl`, `model`, `apiKey`: the chat endpoint. The default points to LM Studio at `127.0.0.1:1234`.
 - `intentModel`: the model that turns chat into orders. Leave it empty to turn this off.
+- `emotionModel`: the model that classifies the emotion in your messages and lets her react through relationship mood. Leave it empty to turn this off. It uses the same API URL and key as chat and intent detection.
 - `chatRange`, `maxHistoryMessages`, `maxReplyChars`, `temperature`, `maxTokens`, `timeoutSeconds`
 - `resurrectLevels`: how many XP levels the Spirit Ofuda costs.
 
 ## Commands (operators)
 - `/neokitsune reload packs`: reloads packs and sends them to everyone online.
 - `/neokitsune reload intent`: tests the intent model.
+- `/neokitsune reload emotion`: tests the emotion model.
+- `/neokitsune reload`: reloads packs and tests both configured classifiers.
 - Creative tab **Neo Kitsune** has debug items to raise, lower, reset or inspect a Kitsune's mood.
 
