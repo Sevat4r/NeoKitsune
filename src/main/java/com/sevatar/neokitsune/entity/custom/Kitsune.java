@@ -159,7 +159,10 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
             case FRUSTRATED -> -2;
             case NONE -> 0;
         };
-        if (delta != 0) {
+        if (delta > 0) {
+            // Share the existing daily positive-mood budget with feeding to prevent chat farming.
+            reactToMood(this.mood.gainFromCare(delta, now));
+        } else if (delta < 0) {
             reactToMood(this.mood.change(delta));
         }
     }
