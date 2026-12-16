@@ -19,6 +19,11 @@ public class Config {
                     + "Uses the same apiUrl and apiKey")
             .define("intentModel", "");
 
+    public static final ModConfigSpec.ConfigValue<String> EMOTION_MODEL = BUILDER
+            .comment("Model used to classify player emotions (affectionate/angry/playful/frustrated/none). "
+                    + "Empty = disabled. Uses the same apiUrl and apiKey")
+            .define("emotionModel", "");
+
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Optional API key, sent as 'Authorization: Bearer <key>'. Leave empty for a local LM Studio.",
                     "Use env:NAME to read it from the environment variable NAME instead, so the key isn't stored",

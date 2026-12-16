@@ -9,6 +9,7 @@ import javax.annotation.Nullable;
 
 import com.sevatar.neokitsune.ai.ChatSession;
 import com.sevatar.neokitsune.ai.Intent;
+import com.sevatar.neokitsune.ai.Emotion;
 import com.sevatar.neokitsune.item.KitsuneSoulItem;
 import com.sevatar.neokitsune.item.SpiritOfudaItem;
 import com.sevatar.neokitsune.entity.ModEntities;
@@ -127,9 +128,43 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
     private final Mood mood = new Mood();
     private static final int MOOD_WHISPER_COOLDOWN = 20 * 30; // at most one mood line per 30 seconds
     private long lastMoodWhisper = -MOOD_WHISPER_COOLDOWN;
+    // Prevent repeated chat messages from farming mood changes.
+    private long lastChatEmotionTick = Long.MIN_VALUE / 2;
+    private static final int CHAT_EMOTION_COOLDOWN = 20 * 5;
 
     public Mood getMood() {
         return this.mood;
+    }
+
+    /**
+     * Applies the player's expressed emotion to this companion's relationship mood.
+     * Positive emotions only help once the relationship is at least neutral; affection
+     * cannot instantly repair distrust. Called on the server thread.
+     */
+    public void reactToPlayerEmotion(Emotion emotion, Player speaker) {
+        if (!isOwnedBy(speaker) || emotion == Emotion.NONE) {
+            return;
+        }
+        long now = this.level().getGameTime();
+        if (now - this.lastChatEmotionTick < CHAT_EMOTION_COOLDOWN) {
+            return;
+        }
+        this.lastChatEmotionTick = now;
+
+        MoodBand band = this.mood.band();
+        int delta = switch (emotion) {
+            case AFFECTIONATE -> (band == MoodBand.NEUTRAL || band == MoodBand.WARM) ? 2 : 0;
+            case PLAYFUL -> (band == MoodBand.NEUTRAL || band == MoodBand.WARM) ? 1 : 0;
+            case ANGRY -> -5;
+            case FRUSTRATED -> -2;
+            case NONE -> 0;
+        };
+        if (delta > 0) {
+            // Share the existing daily positive-mood budget with feeding to prevent chat farming.
+            reactToMood(this.mood.gainFromCare(delta, now));
+        } else if (delta < 0) {
+            reactToMood(this.mood.change(delta));
+        }
     }
 
     // Gifts (see receiveGift). The tracker is saved; pending notes are for her next chat reply only.

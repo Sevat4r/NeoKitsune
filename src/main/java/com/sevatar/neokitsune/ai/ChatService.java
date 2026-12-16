@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletableFuture;
 
 import javax.annotation.Nullable;
 
@@ -45,21 +46,17 @@ public final class ChatService {
 
         session.setBusy(true);
 
-        if (!IntentClassifier.isActive()) {
-            sendChat(kitsune, player, text, null);
-            return;
-        }
-
-        // Intent first, so the spoken reply can match what the Kitsune actually does
-        IntentClassifier.classify(text, session.lastReply(), name).whenComplete((intent, error) -> server.execute(() -> {
+        classifySignals(text, session.lastReply(), name).whenComplete((signals, error) -> server.execute(() -> {
             showDisableNotice(player);
             if (kitsune.isRemoved()) {
                 session.setBusy(false);
                 return;
             }
-            String note = intent != null ? kitsune.applyIntent(intent, player) : null;
-            if (intent != null && intent != Intent.NONE) {
-                NeoKitsune.LOGGER.debug("Intent {} -> {} is now {}", intent, name, kitsune.getCommand());
+            Signals result = signals != null ? signals : new Signals(Intent.NONE, Emotion.NONE);
+            String note = kitsune.applyIntent(result.intent(), player);
+            kitsune.reactToPlayerEmotion(result.emotion(), player);
+            if (result.intent() != Intent.NONE) {
+                NeoKitsune.LOGGER.debug("Intent {} -> {} is now {}", result.intent(), name, kitsune.getCommand());
             }
             sendChat(kitsune, player, text, note);
         }));
@@ -77,12 +74,6 @@ public final class ChatService {
         }
         Kitsune primary = kitsunes.get(0);
 
-        // Without intent detection there is no command to pass around
-        if (!IntentClassifier.isActive()) {
-            handle(primary, player, playerText);
-            return;
-        }
-
         ChatSession session = primary.getChatSession();
         String primaryName = primary.getCharacterName();
         if (session.isBusy()) {
@@ -94,30 +85,32 @@ public final class ChatService {
         String text = playerText.length() > MAX_INPUT_CHARS
                 ? playerText.substring(0, MAX_INPUT_CHARS)
                 : playerText;
-
         session.setBusy(true);
 
-        IntentClassifier.classify(text, session.lastReply(), primaryName).whenComplete((intent, error) -> server.execute(() -> {
+        classifySignals(text, session.lastReply(), primaryName).whenComplete((signals, error) -> server.execute(() -> {
             showDisableNotice(player);
-            Intent applied = intent != null ? intent : Intent.NONE;
+            Signals result = signals != null ? signals : new Signals(Intent.NONE, Emotion.NONE);
+            Intent applied = result.intent();
 
-            // The others obey even if they are busy replying to something else
             List<String> others = new ArrayList<>();
             for (int i = 1; i < kitsunes.size(); i++) {
                 Kitsune k = kitsunes.get(i);
-                if (k.isRemoved() || applied == Intent.NONE) {
+                if (k.isRemoved()) {
                     continue;
                 }
-                k.applyIntent(applied, player);
-                boolean obeyed = k.followsOrder(applied);
-                if (obeyed) {
-                    others.add(k.getCharacterName());
+                if (applied != Intent.NONE) {
+                    k.applyIntent(applied, player);
+                    boolean obeyed = k.followsOrder(applied);
+                    if (obeyed) {
+                        others.add(k.getCharacterName());
+                    }
+                    String key = obeyed
+                            ? "message.neokitsune.group." + applied.name().toLowerCase(Locale.ROOT)
+                            : "message.neokitsune.group.refused";
+                    player.sendSystemMessage(Component.translatable(key, k.getCharacterName())
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
                 }
-                String key = obeyed
-                        ? "message.neokitsune.group." + applied.name().toLowerCase(Locale.ROOT)
-                        : "message.neokitsune.group.refused";
-                player.sendSystemMessage(Component.translatable(key, k.getCharacterName())
-                        .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                k.reactToPlayerEmotion(result.emotion(), player);
             }
             if (applied != Intent.NONE) {
                 NeoKitsune.LOGGER.debug("Group intent {} applied to {} companions", applied, others.size() + 1);
@@ -128,6 +121,7 @@ public final class ChatService {
                 return;
             }
             String note = primary.applyIntent(applied, player);
+            primary.reactToPlayerEmotion(result.emotion(), player);
             if (note != null && !others.isEmpty() && primary.followsOrder(applied)) {
                 note += " The other companions nearby (" + String.join(", ", others) + ") did the same.";
             }
@@ -158,11 +152,28 @@ public final class ChatService {
         sendChat(kitsune, player, text, note, false);
     }
 
+    private record Signals(Intent intent, Emotion emotion) {}
+
+    private static CompletableFuture<Signals> classifySignals(String text, @Nullable String lastReply, String name) {
+        CompletableFuture<Intent> intent = IntentClassifier.isActive()
+                ? IntentClassifier.classify(text, lastReply, name)
+                : CompletableFuture.completedFuture(Intent.NONE);
+        CompletableFuture<Emotion> emotion = EmotionClassifier.isActive()
+                ? EmotionClassifier.classify(text, lastReply, name)
+                : CompletableFuture.completedFuture(Emotion.NONE);
+        return intent.thenCombine(emotion, Signals::new);
+    }
+
     private static void showDisableNotice(ServerPlayer player) {
-        String notice = IntentClassifier.takeNotice();
-        if (notice != null) {
+        String intentNotice = IntentClassifier.takeNotice();
+        if (intentNotice != null) {
             player.sendSystemMessage(Component.literal("(intent detection disabled for this session: "
-                    + notice + ")").withStyle(ChatFormatting.GRAY));
+                    + intentNotice + ")").withStyle(ChatFormatting.GRAY));
+        }
+        String emotionNotice = EmotionClassifier.takeNotice();
+        if (emotionNotice != null) {
+            player.sendSystemMessage(Component.literal("(emotion detection disabled for this session: "
+                    + emotionNotice + ")").withStyle(ChatFormatting.GRAY));
         }
     }
 
