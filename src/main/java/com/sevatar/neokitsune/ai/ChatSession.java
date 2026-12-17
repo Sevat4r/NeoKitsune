@@ -17,6 +17,7 @@ public class ChatSession {
 
     private final Deque<ChatMessage> history = new ArrayDeque<>();
     private boolean busy;
+    private int completedExchanges;
 
     public boolean isBusy() {
         return busy;
@@ -27,6 +28,7 @@ public class ChatSession {
     }
 
     public void addExchange(String userText, String reply) {
+        completedExchanges++;
         history.addLast(new ChatMessage("user", userText));
         history.addLast(new ChatMessage("assistant", reply));
         int max = Config.MAX_HISTORY_MESSAGES.get();
@@ -48,7 +50,13 @@ public class ChatSession {
         return new ArrayList<>(history);
     }
 
+    /** True once after each four completed exchanges, independent of bounded history size. */
+    public boolean shouldSummarize() {
+        return completedExchanges > 0 && completedExchanges % 4 == 0;
+    }
+
     public void clear() {
         history.clear();
+        completedExchanges = 0;
     }
 }
