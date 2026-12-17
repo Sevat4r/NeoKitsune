@@ -9,10 +9,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.EnchantmentHelper;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -117,23 +122,16 @@ public final class WoodGatheringTask extends BlockGatherTask {
      * are intentionally not used to connect a structure to a nearby natural tree.
      */
     private TreeScan scanTree(ServerLevel level, BlockPos start) {
-        Set<BlockPos> visited = new LinkedHashSet<>();
+        // Only logs connect the tree. Leaves validate a canopy but never connect two
+        // neighboring trees whose foliage happens to touch.
         Set<BlockPos> logs = new LinkedHashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        queue.add(start);
-        visited.add(start);
+        queue.add(start.immutable());
+        logs.add(start.immutable());
 
-        while (!queue.isEmpty() && visited.size() <= MAX_SCAN_NODES
+        while (!queue.isEmpty() && logs.size() <= MAX_SCAN_NODES
                 && logs.size() < MAX_TREE_LOGS) {
             BlockPos current = queue.removeFirst();
-            BlockState state = level.getBlockState(current);
-            if (state.is(BlockTags.LOGS)) {
-                logs.add(current.immutable());
-            } else if (!isNaturalLeaf(state)) {
-                continue;
-            }
-
-            // Follow logs through naturally generated foliage, including diagonal branch gaps.
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
@@ -143,12 +141,11 @@ public final class WoodGatheringTask extends BlockGatherTask {
                                 || Math.abs(next.getZ() - start.getZ()) > TREE_HORIZONTAL_RADIUS
                                 || next.getY() < start.getY() - 2
                                 || next.getY() > start.getY() + TREE_HEIGHT
-                                || !level.hasChunkAt(next) || visited.contains(next)) {
+                                || !level.hasChunkAt(next) || logs.contains(next)) {
                             continue;
                         }
-                        BlockState nextState = level.getBlockState(next);
-                        if (nextState.is(BlockTags.LOGS) || isNaturalLeaf(nextState)) {
-                            visited.add(next.immutable());
+                        if (level.getBlockState(next).is(BlockTags.LOGS)) {
+                            logs.add(next.immutable());
                             queue.addLast(next.immutable());
                         }
                     }
@@ -156,8 +153,8 @@ public final class WoodGatheringTask extends BlockGatherTask {
             }
         }
 
-        if (logs.isEmpty() || visited.size() > MAX_SCAN_NODES || logs.size() >= MAX_TREE_LOGS) {
-            return null; // Ambiguous or unusually large cluster: fail closed.
+        if (logs.isEmpty() || logs.size() > MAX_SCAN_NODES || logs.size() >= MAX_TREE_LOGS) {
+            return null;
         }
 
         BlockPos base = logs.stream()
@@ -176,16 +173,22 @@ public final class WoodGatheringTask extends BlockGatherTask {
         }
         if (trunkHeight < MIN_TRUNK_HEIGHT) return null;
 
-        int naturalLeaves = 0;
-        int leavesAboveTrunk = 0;
-        for (BlockPos pos : visited) {
-            BlockState state = level.getBlockState(pos);
-            if (isNaturalLeaf(state)) {
-                naturalLeaves++;
-                if (pos.getY() >= base.getY() + trunkHeight - 1) leavesAboveTrunk++;
+        // Count only natural leaves close to this log cluster. Do not traverse through
+        // them, so adjacent canopies cannot pull another tree into the felling set.
+        Set<BlockPos> canopy = new LinkedHashSet<>();
+        for (BlockPos log : logs) {
+            for (BlockPos pos : BlockPos.betweenClosed(
+                    log.offset(-2, -2, -2), log.offset(2, 2, 2))) {
+                if (level.hasChunkAt(pos) && isNaturalLeaf(level.getBlockState(pos))) {
+                    canopy.add(pos.immutable());
+                }
             }
         }
-        if (naturalLeaves < MIN_NATURAL_LEAVES
+        int leavesAboveTrunk = 0;
+        for (BlockPos leaf : canopy) {
+            if (leaf.getY() >= base.getY() + trunkHeight - 1) leavesAboveTrunk++;
+        }
+        if (canopy.size() < MIN_NATURAL_LEAVES
                 || leavesAboveTrunk < MIN_NATURAL_LEAVES / 2) {
             return null;
         }
@@ -211,10 +214,38 @@ public final class WoodGatheringTask extends BlockGatherTask {
     protected float destroyProgress(Kitsune kitsune, BlockState state, ServerLevel level, BlockPos pos) {
         ItemStack axe = kitsune.getItemBySlot(EquipmentSlot.MAINHAND);
         float hardness = state.getDestroySpeed(level, pos);
-        if (hardness <= 0.0F) return 1.0F;
+        if (hardness < 0.0F) return 0.0F;
+        if (hardness == 0.0F) return 1.0F;
+
+        // Mirror the vanilla player per-tick block damage calculation.
         float speed = axe.getDestroySpeed(state);
+        int efficiency = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.EFFICIENCY, axe);
+        if (speed > 1.0F && efficiency > 0) {
+            speed += efficiency * efficiency + 1.0F;
+        }
+
+        MobEffectInstance haste = kitsune.getEffect(MobEffects.DIG_SPEED);
+        if (haste != null) speed *= 1.0F + 0.2F * (haste.getAmplifier() + 1);
+
+        MobEffectInstance fatigue = kitsune.getEffect(MobEffects.DIG_SLOWDOWN);
+        if (fatigue != null) {
+            speed *= switch (fatigue.getAmplifier()) {
+                case 0 -> 0.3F;
+                case 1 -> 0.09F;
+                case 2 -> 0.0027F;
+                default -> 0.00081F;
+            };
+        }
+
+        if (!kitsune.onGround()) speed *= 0.2F;
+        if (kitsune.isEyeInFluid(FluidTags.WATER)) {
+            ItemStack helmet = kitsune.getItemBySlot(EquipmentSlot.HEAD);
+            int aquaAffinity = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.AQUA_AFFINITY, helmet);
+            if (aquaAffinity <= 0) speed *= 0.2F;
+        }
+
         boolean correctTool = axe.isCorrectToolForDrops(state);
-        return Math.max(0.001F, speed / hardness / (correctTool ? 30.0F : 100.0F));
+        return speed / hardness / (correctTool ? 30.0F : 100.0F);
     }
 
     /** Durability is consumed once per felled log inside breakTarget(). */
