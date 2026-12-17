@@ -20,6 +20,8 @@ Run:
 - Vague conversation does not create memories.
 - Positional nickname parsing is removed: a trailing vocative such as "Paw paw" is not confused with the sentence prefix.
 - Candidate/rejected nicknames are not routable; only a model-established nickname is routable.
+- Candidate/rejected nickname records are excluded from conversational retrieval; normal chat prompts explicitly distinguish the player from the companion.
+- Exact recent assistant replies are detected after normalization and trigger one regeneration attempt before delivery.
 - Explicit nickname rejection removes the active routing nickname.
 - The latest conversation summary is always included alongside relevant retrieved memories.
 - Hybrid summarization normally triggers at ten messages, or earlier when the conversation exceeds the character budget.
