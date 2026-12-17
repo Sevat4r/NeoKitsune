@@ -16,6 +16,8 @@ public abstract class BlockGatherTask extends CompanionTask {
     private float progress;
     private int completed;
     private int cooldown;
+    private int navigationStallTicks;
+    private double lastDistance = Double.MAX_VALUE;
 
     protected BlockGatherTask(int radius, int targetCount) {
         this.radius = radius;
@@ -50,8 +52,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
         if (target == null || !level.hasChunkAt(target) || !matches(level.getBlockState(target))) {
-            target = findTarget(kitsune, level);
-            progress = 0.0F;
+            chooseNextTarget(kitsune, level);
             if (target == null) {
                 finish();
                 return;
@@ -66,10 +67,29 @@ public abstract class BlockGatherTask extends CompanionTask {
                 target.getZ() + 0.5D, 30.0F, 30.0F);
 
         if (distanceSqr > 20.25D) {
-            kitsune.getNavigation().moveTo(target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D, 1.0D);
+            if (distanceSqr < lastDistance - 0.04D) {
+                navigationStallTicks = 0;
+                lastDistance = distanceSqr;
+            } else {
+                navigationStallTicks++;
+            }
+            if (navigationStallTicks >= 100) {
+                BlockPos failed = target;
+                target = null;
+                progress = 0.0F;
+                resetNavigationTracking();
+                onTargetUnreachable(kitsune, level, failed);
+                cooldown = 2;
+                return;
+            }
+            if (kitsune.getNavigation().isDone()) {
+                kitsune.getNavigation().moveTo(target.getX() + 0.5D, target.getY(),
+                        target.getZ() + 0.5D, 1.0D);
+            }
             return;
         }
 
+        resetNavigationTracking();
         kitsune.getNavigation().stop();
         BlockState state = level.getBlockState(target);
         if (state.isAir() || !matches(state) || state.getDestroySpeed(level, target) < 0.0F) {
@@ -91,6 +111,19 @@ public abstract class BlockGatherTask extends CompanionTask {
             cooldown = 5;
         }
     }
+
+    private void chooseNextTarget(Kitsune kitsune, ServerLevel level) {
+        target = findTarget(kitsune, level);
+        progress = 0.0F;
+        resetNavigationTracking();
+    }
+
+    private void resetNavigationTracking() {
+        navigationStallTicks = 0;
+        lastDistance = Double.MAX_VALUE;
+    }
+
+    protected void onTargetUnreachable(Kitsune kitsune, ServerLevel level, BlockPos target) {}
 
     protected boolean hasRequiredTool(Kitsune kitsune) {
         return true;
@@ -127,11 +160,8 @@ public abstract class BlockGatherTask extends CompanionTask {
                 new net.minecraft.world.phys.AABB(broken).inflate(2.0D), ItemEntity::isAlive);
         for (ItemEntity drop : drops) {
             var remainder = kitsune.getInventory().addToStorage(drop.getItem());
-            if (remainder.isEmpty()) {
-                drop.discard();
-            } else {
-                drop.setItem(remainder);
-            }
+            if (remainder.isEmpty()) drop.discard();
+            else drop.setItem(remainder);
         }
     }
 }
