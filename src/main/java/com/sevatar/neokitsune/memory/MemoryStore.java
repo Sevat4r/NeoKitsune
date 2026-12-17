@@ -20,9 +20,6 @@ public final class MemoryStore {
     private static final Pattern PREFERENCE = Pattern.compile(
             "\\bI\\s+(?:(?:really\\s+)?(like|love|prefer|enjoy|hate|dislike)|(?:do not|don't)\\s+(like|enjoy))\\s+([^.!?\\n]{2,120})",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern NICKNAME_ADDRESS = Pattern.compile(
-            "^\\s*([\\p{L}][\\p{L}\\p{N} _'-]{1,23}?)(?=\\s*[,!:]|\\s+(?:do you|can you|are you|could you)\\b)[,!:]?\\s+",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern EXPERIENCE = Pattern.compile(
             "\\b(?:we|I)\\s+(?:just\\s+)?(built|visited|explored|fought|defeated|found|rescued|survived|travelled|traveled)\\s+([^.!?\\n]{2,120})",
             Pattern.CASE_INSENSITIVE);
@@ -88,17 +85,6 @@ public final class MemoryStore {
             return;
         }
 
-        Matcher nickname = NICKNAME_ADDRESS.matcher(playerText);
-        if (nickname.find()) {
-            String candidate = normalizeNickname(nickname.group(1));
-            if (!candidate.isBlank() && !candidate.equalsIgnoreCase(companionName)
-                    && !isCommonAddressWord(candidate)) {
-                remember(MemoryType.RELATIONSHIP,
-                        "Player addresses " + companionName + " as '" + candidate + "'",
-                        "repeated_addressing", 3, timestamp);
-            }
-        }
-
         Matcher preferences = PREFERENCE.matcher(playerText);
         while (preferences.find()) {
             String sentiment = preferences.group(1) != null
@@ -124,12 +110,11 @@ public final class MemoryStore {
         }
     }
 
-    /** Nicknames are trusted for routing only after at least two independent uses. */
+    /** Nicknames are routable only when the conversation model explicitly marks them established. */
     public List<String> establishedNicknames() {
         return this.entries.stream()
                 .filter(entry -> entry.type() == MemoryType.RELATIONSHIP
-                        && entry.source().equals("repeated_addressing")
-                        && entry.reinforcementCount() >= 2)
+                        && entry.source().equals("nickname_established"))
                 .map(entry -> {
                     Matcher matcher = Pattern.compile(" as '([^']+)'$").matcher(entry.content());
                     return matcher.find() ? matcher.group(1) : "";
@@ -139,14 +124,14 @@ public final class MemoryStore {
                 .toList();
     }
 
-    private static String normalizeNickname(String nickname) {
-        return nickname == null ? "" : nickname.trim().replaceAll("\\s+", " ");
-    }
-
-    private static boolean isCommonAddressWord(String nickname) {
-        String normalized = nickname.toLowerCase(Locale.ROOT);
-        return List.of("hey", "hi", "hello", "please", "everyone", "everybody", "you")
-                .stream().anyMatch(word -> normalized.equals(word) || normalized.startsWith(word + " "));
+    public void rememberNickname(String nickname, String companionName, long timestamp) {
+        String clean = nickname == null ? "" : nickname.trim().replaceAll("\\s+", " ");
+        if (clean.isBlank() || clean.length() > 32 || clean.equalsIgnoreCase(companionName)) {
+            return;
+        }
+        remember(MemoryType.RELATIONSHIP,
+                "Player calls " + companionName + " as '" + clean + "'",
+                "nickname_established", 5, timestamp);
     }
 
     /** Records a game-observed relationship event, such as a gift or a completed shared task. */
