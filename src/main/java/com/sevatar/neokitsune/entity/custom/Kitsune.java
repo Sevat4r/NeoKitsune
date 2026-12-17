@@ -48,6 +48,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -460,7 +461,21 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         if (player.isSecondaryUseActive()) {
             player.openMenu(new SimpleMenuProvider(
                     (id, playerInventory, p) -> CompanionMenu.server(id, playerInventory, this),
-                    Component.literal(getCharacterName())));
+                    Component.literal(getCharacterName())), buf -> {
+                List<MemoryEntry> memories = this.memoryStore.snapshot();
+                int start = Math.max(0, memories.size() - 40);
+                buf.writeVarInt(memories.size() - start);
+                for (int i = start; i < memories.size(); i++) {
+                    MemoryEntry memory = memories.get(i);
+                    buf.writeUtf(memory.type().name(), 32);
+                    buf.writeUtf(memory.content(), 512);
+                    buf.writeUtf(memory.source(), 64);
+                    buf.writeVarInt(memory.importance());
+                    buf.writeLong(memory.createdAt());
+                    buf.writeLong(memory.lastReinforcedAt());
+                    buf.writeVarInt(memory.reinforcementCount());
+                }
+            });
             return InteractionResult.CONSUME;
         }
         // Right-click with food heals it like a wolf: 2 HP per point of nutrition, only when hurt
