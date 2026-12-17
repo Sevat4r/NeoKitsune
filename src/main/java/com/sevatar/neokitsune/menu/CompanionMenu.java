@@ -13,6 +13,8 @@ import com.sevatar.neokitsune.gift.GearScore;
 import com.sevatar.neokitsune.gift.GiftMark;
 import com.sevatar.neokitsune.item.ModDataComponents;
 import com.sevatar.neokitsune.mood.MoodBand;
+import com.sevatar.neokitsune.memory.MemoryEntry;
+import com.sevatar.neokitsune.memory.MemoryType;
 import com.sevatar.neokitsune.task.TaskScheduler;
 import com.sevatar.neokitsune.task.FarmingTask;
 import com.sevatar.neokitsune.task.WoodGatheringTask;
@@ -94,6 +96,7 @@ public class CompanionMenu extends AbstractContainerMenu {
     @Nullable
     private final Kitsune kitsune;
     private final Container giftContainer = new SimpleContainer(1);
+    private final List<MemoryEntry> memories;
 
     /** Gifted equipment she wore when the menu opened (or got through Give), server side. */
     private record WornGift(EquipmentSlot slot, UUID id, double score) {
@@ -103,8 +106,25 @@ public class CompanionMenu extends AbstractContainerMenu {
 
     /** Client side: empty container, real contents arrive from the server. */
     public static CompanionMenu client(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf data) {
+        List<MemoryEntry> memories = new ArrayList<>();
+        int count = data.readVarInt();
+        for (int i = 0; i < count; i++) {
+            try {
+                MemoryType type = MemoryType.valueOf(data.readUtf(32));
+                String content = data.readUtf(512);
+                String source = data.readUtf(64);
+                int importance = data.readVarInt();
+                long createdAt = data.readLong();
+                long reinforcedAt = data.readLong();
+                int reinforcements = data.readVarInt();
+                memories.add(new MemoryEntry(type, content, source, importance,
+                        createdAt, reinforcedAt, reinforcements));
+            } catch (IllegalArgumentException ignored) {
+                // Invalid memory records are skipped without preventing the inventory from opening.
+            }
+        }
         return new CompanionMenu(containerId, playerInventory, new SimpleContainer(SIZE),
-                new SimpleContainerData(STAT_COUNT), null);
+                new SimpleContainerData(STAT_COUNT), null, memories);
     }
 
     /** Server side: backed by the companion's own inventory and equipment. */
@@ -133,16 +153,18 @@ public class CompanionMenu extends AbstractContainerMenu {
                 return STAT_COUNT;
             }
         };
-        return new CompanionMenu(containerId, playerInventory, kitsune.getInventory(), stats, kitsune);
+        return new CompanionMenu(containerId, playerInventory, kitsune.getInventory(), stats, kitsune,
+                kitsune.getMemoryStore().snapshot());
     }
 
     private CompanionMenu(int containerId, Inventory playerInventory, Container container,
-                          ContainerData stats, @Nullable Kitsune kitsune) {
+                          ContainerData stats, @Nullable Kitsune kitsune, List<MemoryEntry> memories) {
         super(ModMenus.COMPANION.get(), containerId);
         checkContainerSize(container, SIZE);
         this.container = container;
         this.stats = stats;
         this.kitsune = kitsune;
+        this.memories = List.copyOf(memories);
         container.startOpen(playerInventory.player);
 
         // Companion grid, same coordinates as a 3-row chest
@@ -186,6 +208,10 @@ public class CompanionMenu extends AbstractContainerMenu {
         GiftSlot(Container container, int index, int x, int y) {
             super(container, index, x, y);
         }
+    }
+
+    public List<MemoryEntry> getMemories() {
+        return this.memories;
     }
 
     public ItemStack getGiftItem() {
