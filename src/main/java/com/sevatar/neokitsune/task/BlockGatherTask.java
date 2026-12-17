@@ -101,7 +101,7 @@ public abstract class BlockGatherTask extends CompanionTask {
         progress += destroyProgress(kitsune, state, level, target);
         if (progress >= 1.0F) {
             BlockPos broken = target;
-            if (level.destroyBlock(broken, true, kitsune)) {
+            if (breakTarget(kitsune, level, broken)) {
                 completed++;
                 onBlockBroken(kitsune);
                 collectDrops(kitsune, level, broken);
@@ -135,6 +135,11 @@ public abstract class BlockGatherTask extends CompanionTask {
     }
 
     protected void onBlockBroken(Kitsune kitsune) {}
+
+    /** Override for compound actions such as felling an entire tree from its base log. */
+    protected boolean breakTarget(Kitsune kitsune, ServerLevel level, BlockPos target) {
+        return level.destroyBlock(target, true, kitsune);
+    }
 
     protected BlockPos findTarget(Kitsune kitsune, ServerLevel level) {
         BlockPos origin = kitsune.blockPosition();
