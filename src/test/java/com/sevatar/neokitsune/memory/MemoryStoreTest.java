@@ -137,10 +137,12 @@ class MemoryStoreTest {
     }
 
     @Test
-    void rejectedNicknameIsNotRoutable() {
+    void rejectedNicknameIsRemovedFromActiveRouting() {
         MemoryStore memories = new MemoryStore();
-        memories.remember(MemoryType.RELATIONSHIP,
-                "Player rejected nickname 'Paw paw' for Aoi", "nickname_rejected", 4, 100L);
+        memories.rememberNickname("Paw paw", "Aoi", 50L);
+        assertEquals(List.of("Paw paw"), memories.establishedNicknames());
+
+        memories.rejectNickname("Paw paw", "Aoi", 100L);
         assertTrue(memories.establishedNicknames().isEmpty());
     }
 
