@@ -16,7 +16,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 
 /**
- * Asks the small fine-tuned intent model what a chat message means (follow/stay/stop/none).
+ * Asks the intent model what a chat message means (follow/stay/stop/farm/wood/mine/none).
  *
  * If a request fails (wrong model name, server down, ...) intent detection is switched off
  * until the next server start, and chat keeps working without it.
@@ -27,8 +27,15 @@ public final class IntentClassifier {
     // Must match neokitsuneIAI/common.py (SYSTEM_PROMPT, build_user_text, clean) character for character,
     // otherwise the fine-tuned model sees a prompt it was never trained on
     private static final String SYSTEM_PROMPT = "You classify what a player wants from their companion in a Minecraft game. "
-            + "Reply with exactly one word from this list: follow, stay, stop, none. "
-            + "Use none for ordinary conversation.";
+            + "Reply with exactly one word from this list: follow, stay, stop, farm, wood, mine, none. "
+            + "Choose follow when the player asks the companion to follow or come with them. "
+            + "Choose stay when asked to wait or remain here. "
+            + "Choose stop when asked to stop, cancel, or quit its current activity. "
+            + "Choose farm for farming, harvesting crops, planting, or tending a farm. "
+            + "Choose wood for chopping trees, cutting logs, or gathering wood. "
+            + "Choose mine for mining or gathering ores. "
+            + "Use none for questions, roleplay, ordinary conversation, or requests unrelated to these actions. "
+            + "Do not explain; output only the single label.";
     private static final int MAX_TEXT_CHARS = 300;
     /** How the training data masks the companion's name, since names differ per pack. */
     private static final String NAME_MASK = "<name>";
