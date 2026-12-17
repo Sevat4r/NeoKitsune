@@ -69,6 +69,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final ItemStack HINT_ITEM = new ItemStack(Items.POPPY);
 
     private Button armorButton;
+    private Button memoriesButton;
     private Button giveButton;
     private Button followButton;
     private Button stayButton;
@@ -96,6 +97,13 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                         width, BUTTON_HEIGHT)
                 .build();
         this.addRenderableWidget(this.armorButton);
+        this.memoriesButton = Button.builder(Component.translatable("screen.neokitsune.companion.memories"), b ->
+                        this.minecraft.setScreen(new CompanionMemoryScreen(this, this.menu.getMemories())))
+                .bounds(this.leftPos + CompanionMenu.ORDER_PANEL_X + CompanionMenu.PANEL_WIDTH - 62,
+                        this.topPos - BUTTON_HEIGHT - 2, 62, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.memories.tooltip")))
+                .build();
+        this.addRenderableWidget(this.memoriesButton);
 
         int giveWidth = CompanionMenu.PANEL_WIDTH - 2 * PANEL_INSET;
         this.giveButton = Button.builder(Component.translatable("screen.neokitsune.companion.give"), b ->
