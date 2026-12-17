@@ -156,6 +156,18 @@ class MemoryStoreTest {
     }
 
     @Test
+    void candidateAndRejectedNicknamesAreNeverIncludedInChatContext() {
+        MemoryStore memories = new MemoryStore();
+        memories.remember(MemoryType.RELATIONSHIP,
+                "Possible nickname for Aoi: 'Paw paw'. Evidence: casual address.",
+                "nickname_candidate", 2, 100L);
+        memories.rejectNickname("Fox", "Aoi", 110L);
+
+        assertFalse(memories.formatContext("Paw paw Fox", 5).contains("Possible nickname"));
+        assertFalse(memories.formatContext("Paw paw Fox", 5).contains("rejected nickname"));
+    }
+
+    @Test
     void rollingConversationSummaryReplacesPreviousVersion() {
         MemoryStore memories = new MemoryStore();
         memories.replaceConversationSummary("We built a garden.", 100L);
