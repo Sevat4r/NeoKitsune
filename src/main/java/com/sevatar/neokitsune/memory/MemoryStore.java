@@ -20,6 +20,9 @@ public final class MemoryStore {
     private static final Pattern PREFERENCE = Pattern.compile(
             "\\bI\\s+(?:(?:really\\s+)?(like|love|prefer|enjoy|hate|dislike)|(?:do not|don't)\\s+(like|enjoy))\\s+([^.!?\\n]{2,120})",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern NICKNAME_ADDRESS = Pattern.compile(
+            "^\\s*([\\p{L}][\\p{L}\\p{N} _'-]{1,23}?)(?=\\s*[,!:]|\\s+(?:do you|can you|are you|could you)\\b)[,!:]?\\s+",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern EXPERIENCE = Pattern.compile(
             "\\b(?:we|I)\\s+(?:just\\s+)?(built|visited|explored|fought|defeated|found|rescued|survived|travelled|traveled)\\s+([^.!?\\n]{2,120})",
             Pattern.CASE_INSENSITIVE);
@@ -76,8 +79,24 @@ public final class MemoryStore {
      * statements. This method is intentionally conservative for the prototype.
      */
     public void observeConversation(String playerText, String playerName, long timestamp) {
+        observeConversation(playerText, playerName, "Kitsune", timestamp);
+    }
+
+    /** Extracts evidence from a message, including a possible direct-address nickname. */
+    public void observeConversation(String playerText, String playerName, String companionName, long timestamp) {
         if (playerText == null || playerText.isBlank()) {
             return;
+        }
+
+        Matcher nickname = NICKNAME_ADDRESS.matcher(playerText);
+        if (nickname.find()) {
+            String candidate = normalizeNickname(nickname.group(1));
+            if (!candidate.isBlank() && !candidate.equalsIgnoreCase(companionName)
+                    && !isCommonAddressWord(candidate)) {
+                remember(MemoryType.RELATIONSHIP,
+                        "Player addresses " + companionName + " as '" + candidate + "'",
+                        "repeated_addressing", 3, timestamp);
+            }
         }
 
         Matcher preferences = PREFERENCE.matcher(playerText);
@@ -103,6 +122,30 @@ public final class MemoryStore {
                         "conversation", 2, timestamp);
             }
         }
+    }
+
+    /** Nicknames are trusted for routing only after at least two independent uses. */
+    public List<String> establishedNicknames() {
+        return this.entries.stream()
+                .filter(entry -> entry.type() == MemoryType.RELATIONSHIP
+                        && entry.source().equals("repeated_addressing")
+                        && entry.reinforcementCount() >= 2)
+                .map(entry -> {
+                    Matcher matcher = Pattern.compile(" as '([^']+)'$").matcher(entry.content());
+                    return matcher.find() ? matcher.group(1) : "";
+                })
+                .filter(name -> !name.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    private static String normalizeNickname(String nickname) {
+        return nickname == null ? "" : nickname.trim().replaceAll("\\s+", " ");
+    }
+
+    private static boolean isCommonAddressWord(String nickname) {
+        return List.of("hey", "hi", "hello", "please", "everyone", "everybody", "you")
+                .contains(nickname.toLowerCase(Locale.ROOT));
     }
 
     /** Records a game-observed relationship event, such as a gift or a completed shared task. */
