@@ -267,10 +267,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 Component.translatable("screen.neokitsune.memories.title"),
                 this.width / 2, y + 8, LABEL_COLOR);
 
-        drawMemoryFilter(graphics, x + 7, y + 25, 34, "All", null);
-        drawMemoryFilter(graphics, x + 43, y + 25, 59, "Experiences", MemoryType.EPISODIC);
-        drawMemoryFilter(graphics, x + 104, y + 25, 43, "Facts", MemoryType.SEMANTIC);
-        drawMemoryFilter(graphics, x + 149, y + 25, 94, "Relationship", MemoryType.RELATIONSHIP);
+        drawMemoryFilter(graphics, x + 7, y + 25, 30, "All", null);
+        drawMemoryFilter(graphics, x + 40, y + 25, 78, "Experiences", MemoryType.EPISODIC);
+        drawMemoryFilter(graphics, x + 121, y + 25, 40, "Facts", MemoryType.SEMANTIC);
+        drawMemoryFilter(graphics, x + 164, y + 25, 76, "Relationship", MemoryType.RELATIONSHIP);
 
         List<MemoryEntry> entries = filteredMemories();
         if (entries.isEmpty()) {
@@ -308,7 +308,14 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         int color = this.selectedMemoryType == type ? 0xFF777777 : 0xFF999999;
         graphics.fill(x, y, x + width, y + 16, 0xFF444444);
         graphics.fill(x + 1, y + 1, x + width - 1, y + 15, color);
-        graphics.drawCenteredString(this.font, label, x + width / 2, y + 4, 0xFFFFFFFF);
+        // Fit longer translated labels inside their own filter button.
+        int textWidth = this.font.width(label);
+        float scale = Math.min(1.0F, (width - 6.0F) / Math.max(1, textWidth));
+        graphics.pose().pushPose();
+        graphics.pose().translate(x + width / 2.0F, y + 4.0F, 0.0F);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawCenteredString(this.font, label, 0, 0, 0xFFFFFFFF);
+        graphics.pose().popPose();
     }
 
     private void drawMemoryButton(GuiGraphics graphics, int x, int y, int width, String label) {
@@ -325,10 +332,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             int localX = (int) mouseX - x;
             int localY = (int) mouseY - y;
             if (localY >= 25 && localY < 41) {
-                if (localX >= 7 && localX < 41) this.selectedMemoryType = null;
-                else if (localX >= 43 && localX < 102) this.selectedMemoryType = MemoryType.EPISODIC;
-                else if (localX >= 104 && localX < 147) this.selectedMemoryType = MemoryType.SEMANTIC;
-                else if (localX >= 149 && localX < 243) this.selectedMemoryType = MemoryType.RELATIONSHIP;
+                if (localX >= 7 && localX < 37) this.selectedMemoryType = null;
+                else if (localX >= 40 && localX < 118) this.selectedMemoryType = MemoryType.EPISODIC;
+                else if (localX >= 121 && localX < 161) this.selectedMemoryType = MemoryType.SEMANTIC;
+                else if (localX >= 164 && localX < 240) this.selectedMemoryType = MemoryType.RELATIONSHIP;
                 this.memoryPage = 0;
                 return true;
             }
