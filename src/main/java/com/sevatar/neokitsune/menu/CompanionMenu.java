@@ -269,11 +269,18 @@ public class CompanionMenu extends AbstractContainerMenu {
             this.kitsune.setArmorVisible(!this.kitsune.isArmorVisible());
             return true;
         }
+        if (id == BUTTON_STOP && this.kitsune != null
+                && player instanceof ServerPlayer stopper && this.kitsune.isOwnedBy(stopper)) {
+            // Stop is an immediate task cancellation, independent of the current follow/stay order.
+            TaskScheduler.cancel(this.kitsune);
+            this.kitsune.getNavigation().stop();
+            giveOrder(stopper, Intent.STOP);
+            return true;
+        }
         if (this.kitsune != null && player instanceof ServerPlayer orderer) {
             Intent order = switch (id) {
                 case BUTTON_FOLLOW -> Intent.FOLLOW;
                 case BUTTON_STAY -> Intent.STAY;
-                case BUTTON_STOP -> Intent.STOP;
                 default -> null;
             };
             if (order != null) {
