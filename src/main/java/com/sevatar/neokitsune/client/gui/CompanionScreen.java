@@ -179,9 +179,6 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         super.render(graphics, mouseX, mouseY, partialTick);
         highlightActiveOrder(graphics);
         this.renderTooltip(graphics, mouseX, mouseY);
-        if (this.showingMemories) {
-            renderMemoryOverlay(graphics);
-        }
         // Help for the empty gift slot (filled slots show the item's own tooltip)
         if (this.hoveredSlot instanceof CompanionMenu.GiftSlot && !this.hoveredSlot.hasItem()
                 && this.menu.getCarried().isEmpty()) {
@@ -192,13 +189,18 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
         int hx = this.leftPos + this.heartX;
         int hy = this.topPos + this.heartY;
-        if (mouseX >= hx && mouseX < hx + HEART_SIZE && mouseY >= hy && mouseY < hy + HEART_SIZE) {
+        if (!this.showingMemories && mouseX >= hx && mouseX < hx + HEART_SIZE
+                && mouseY >= hy && mouseY < hy + HEART_SIZE) {
             MoodBand band = this.menu.getMoodBand();
             graphics.renderComponentTooltip(this.font, List.of(
                     Component.translatable("screen.neokitsune.companion.mood",
                             Component.translatable("mood.neokitsune." + band.key)),
                     Component.translatable("mood.neokitsune." + band.key + ".hint")
                             .withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+        }
+        // Render last so the memory browser fully covers slots, labels, buttons, and tooltips.
+        if (this.showingMemories) {
+            renderMemoryOverlay(graphics);
         }
     }
 
@@ -250,7 +252,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private void renderMemoryOverlay(GuiGraphics graphics) {
         int x = (this.width - MEMORY_PANEL_WIDTH) / 2;
         int y = (this.height - MEMORY_PANEL_HEIGHT) / 2;
-        graphics.fill(0, 0, this.width, this.height, 0xA0000000);
+        graphics.fill(0, 0, this.width, this.height, 0xFF202020);
         graphics.fill(x, y, x + MEMORY_PANEL_WIDTH, y + MEMORY_PANEL_HEIGHT, PANEL_BORDER);
         graphics.fill(x + 1, y + 1, x + MEMORY_PANEL_WIDTH - 1, y + MEMORY_PANEL_HEIGHT - 1, PANEL_FILL);
         graphics.fill(x + 2, y + 2, x + MEMORY_PANEL_WIDTH - 2, y + 4, PANEL_LIGHT);
@@ -335,6 +337,32 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        return this.showingMemories || super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        return this.showingMemories || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        return this.showingMemories || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.showingMemories) {
+            if (keyCode == 256) {
+                this.showingMemories = false;
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
