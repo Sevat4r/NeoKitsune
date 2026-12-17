@@ -233,9 +233,8 @@ public final class ChatService {
         request.add(new ChatMessage("user", withCue(text, cue)));
 
         LlmClient.chat(request).whenComplete((reply, error) -> server.execute(() -> {
-            session.setBusy(false);
-
             if (error != null) {
+                session.setBusy(false);
                 Throwable cause = error instanceof CompletionException && error.getCause() != null
                         ? error.getCause()
                         : error;
@@ -247,30 +246,54 @@ public final class ChatService {
 
             String cleaned = clean(reply, name);
             if (cleaned.isEmpty()) {
+                session.setBusy(false);
                 NeoKitsune.LOGGER.warn("LLM returned an empty reply");
                 return;
             }
 
-            // The entity may have died or unloaded while we waited
-            if (kitsune.isRemoved()) {
+            // Small local models sometimes repeat a previous answer verbatim. Give the model one
+            // chance to regenerate with the repeated text explicitly ruled out.
+            if (session.isRecentReplyDuplicate(cleaned)) {
+                NeoKitsune.LOGGER.debug("Detected repeated reply from {}; requesting a fresh response", name);
+                List<ChatMessage> retryRequest = new ArrayList<>(request);
+                retryRequest.add(new ChatMessage("user",
+                        "Your draft exactly repeats one of your recent replies. Do not repeat or paraphrase "
+                        + "that same response. Respond directly to the player's latest message with a "
+                        + "different, specific answer. Repeated draft to avoid: " + cleaned));
+                LlmClient.chat(retryRequest).whenComplete((retryReply, retryError) -> server.execute(() -> {
+                    String regenerated = retryError == null ? clean(retryReply, name) : "";
+                    if (regenerated.isBlank() || session.isRecentReplyDuplicate(regenerated)) {
+                        regenerated = "I think I already said that. Let me try again—what part should we focus on?";
+                    }
+                    deliverReply(kitsune, player, text, name, session, server, regenerated);
+                }));
                 return;
             }
-            session.addExchange(text, cleaned);
-            List<ChatMessage> summaryWindow = session.beginSummarization();
-            if (summaryWindow != null) {
-                // Keep the session locked until the model has either committed the summary or failed.
-                session.setBusy(true);
-                com.sevatar.neokitsune.memory.ConversationSummarizer.summarize(
-                        summaryWindow, player.getName().getString(), name,
-                        kitsune.getMemoryStore(), kitsune.level().getGameTime())
-                        .whenComplete((success, summaryError) -> server.execute(() -> {
-                            session.finishSummarization(summaryWindow, Boolean.TRUE.equals(success)
-                                    && summaryError == null);
-                            session.setBusy(false);
-                        }));
-            }
-            player.sendSystemMessage(whisperFrom(name, cleaned));
+
+            deliverReply(kitsune, player, text, name, session, server, cleaned);
         }));
+    }
+
+    private static void deliverReply(Kitsune kitsune, ServerPlayer player, String text, String name,
+                                     ChatSession session, MinecraftServer server, String reply) {
+        session.setBusy(false);
+        if (kitsune.isRemoved()) {
+            return;
+        }
+        session.addExchange(text, reply);
+        List<ChatMessage> summaryWindow = session.beginSummarization();
+        if (summaryWindow != null) {
+            session.setBusy(true);
+            com.sevatar.neokitsune.memory.ConversationSummarizer.summarize(
+                    summaryWindow, player.getName().getString(), name,
+                    kitsune.getMemoryStore(), kitsune.level().getGameTime())
+                    .whenComplete((success, summaryError) -> server.execute(() -> {
+                        session.finishSummarization(summaryWindow, Boolean.TRUE.equals(success)
+                                && summaryError == null);
+                        session.setBusy(false);
+                    }));
+        }
+        player.sendSystemMessage(whisperFrom(name, reply));
     }
 
     /**
