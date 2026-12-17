@@ -25,8 +25,8 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 @EventBusSubscriber(modid = NeoKitsune.MODID)
 public final class IntentClassifier {
 
-    // Must match neokitsuneIAI/common.py (SYSTEM_PROMPT, build_user_text, clean) character for character,
-    // otherwise the fine-tuned model sees a prompt it was never trained on
+    // build_user_text and clean retain the training format. The expanded labels are also
+    // recognized locally below, so older fine-tuned models can still trigger gathering tasks.
     private static final String SYSTEM_PROMPT = "You classify what a player wants from their companion in a Minecraft game. "
             + "Reply with exactly one word from this list: follow, stay, stop, farm, wood, mine, none. "
             + "Choose follow when the player asks the companion to follow or come with them. "
@@ -140,13 +140,16 @@ public final class IntentClassifier {
      */
     private static Intent classifyTaskRequest(String text) {
         String normalized = clean(text).toLowerCase(Locale.ROOT);
-        String withoutName = normalized.replaceFirst("^(?:hey\\s+)?kitsune[, ]+","");
+        String withoutName = normalized.replaceFirst("^(?:hey\\s+)?kitsune[, ]+", "");
         String action = TASK_REQUEST_PREFIX.matcher(withoutName).replaceFirst("");
         boolean imperative = !action.equals(normalized)
                 || action.matches("^(?:farm(?:ing)?|harvest(?:ing)?|plant crops|chop|cut down|fell|woodcutting|mine|mining)\\b.*");
         if (!imperative) return Intent.NONE;
         if (FARM_REQUEST.matcher(action).find()) return Intent.FARM;
-        if (WOOD_REQUEST.matcher(action).find() || action.matches("^(?:chop|cut down|fell|woodcutting)\\b.*")) return Intent.WOOD;
+        if (WOOD_REQUEST.matcher(action).find()
+                || action.matches("^(?:chop|cut down|fell|woodcutting)\\b.*")) {
+            return Intent.WOOD;
+        }
         if (MINE_REQUEST.matcher(action).find()) return Intent.MINE;
         return Intent.NONE;
     }
