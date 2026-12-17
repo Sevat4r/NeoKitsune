@@ -45,6 +45,34 @@ public class ChatSession {
         return new ArrayList<>(history);
     }
 
+    /** True when the model has already used this exact reply recently. */
+    public boolean isRecentReplyDuplicate(String reply) {
+        String candidate = normalizeReply(reply);
+        if (candidate.isEmpty()) {
+            return false;
+        }
+        int checked = 0;
+        for (var iterator = history.descendingIterator(); iterator.hasNext() && checked < 6;) {
+            ChatMessage message = iterator.next();
+            if (!"assistant".equals(message.role())) {
+                continue;
+            }
+            checked++;
+            if (candidate.equals(normalizeReply(message.content()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeReply(String reply) {
+        return reply == null ? "" : reply.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("<[^>]*>", " ")
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+    }
+
     /**
      * Selects an older, complete-exchange prefix for summarization.
      * Normally triggers at ten messages; a large conversation can trigger earlier.
