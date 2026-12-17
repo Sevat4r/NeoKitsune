@@ -58,6 +58,16 @@ class ChatSessionTest {
     }
 
     @Test
+    void detectsExactRecentReplyEvenWithDifferentPunctuationAndSpacing() {
+        ChatSession session = new ChatSession();
+        session.addExchange("Hello", "That's wonderful! I would love to help you.");
+        session.addExchange("Another question", "The weather is lovely today.");
+
+        assertTrue(session.isRecentReplyDuplicate("THAT'S wonderful, I would love to help you"));
+        assertFalse(session.isRecentReplyDuplicate("Let's build a house together."));
+    }
+
+    @Test
     void doesNotSummarizeBeforeMinimumOrNormalThreshold() {
         ChatSession session = new ChatSession();
         for (int i = 0; i < 2; i++) session.addExchange("player " + i, "reply " + i);
