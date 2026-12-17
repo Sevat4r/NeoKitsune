@@ -144,8 +144,9 @@ public final class MemoryStore {
     }
 
     private static boolean isCommonAddressWord(String nickname) {
+        String normalized = nickname.toLowerCase(Locale.ROOT);
         return List.of("hey", "hi", "hello", "please", "everyone", "everybody", "you")
-                .contains(nickname.toLowerCase(Locale.ROOT));
+                .stream().anyMatch(word -> normalized.equals(word) || normalized.startsWith(word + " "));
     }
 
     /** Records a game-observed relationship event, such as a gift or a completed shared task. */
