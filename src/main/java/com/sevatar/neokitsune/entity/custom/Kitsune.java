@@ -8,6 +8,9 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import com.sevatar.neokitsune.ai.ChatSession;
+import com.sevatar.neokitsune.memory.MemoryEntry;
+import com.sevatar.neokitsune.memory.MemoryStore;
+import com.sevatar.neokitsune.memory.MemoryType;
 import com.sevatar.neokitsune.ai.Intent;
 import com.sevatar.neokitsune.ai.Emotion;
 import com.sevatar.neokitsune.item.KitsuneSoulItem;
@@ -41,6 +44,7 @@ import net.neoforged.neoforge.common.ItemAbilities;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.nbt.Tag;
@@ -123,9 +127,15 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
 
     // Conversation memory (not saved to disk)
     private final ChatSession chatSession = new ChatSession();
+    // Long-term memories are separate from the bounded, transient conversation history.
+    private final MemoryStore memoryStore = new MemoryStore();
 
     public ChatSession getChatSession() {
         return this.chatSession;
+    }
+
+    public MemoryStore getMemoryStore() {
+        return this.memoryStore;
     }
 
     // Her feeling towards the owner (see the mood package). Saved with the entity.
@@ -745,6 +755,9 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         SoundEvent sound = tier.delta > 0 ? SoundEvents.AMETHYST_BLOCK_CHIME : SoundEvents.VILLAGER_NO;
         this.playSound(sound, 1.0F, tier == GiftTier.LOVED ? 1.3F : 1.0F);
 
+        this.memoryStore.rememberRelationshipEvent(player.getName().getString() + " offered you "
+                + gift.getHoverName().getString() + (accepted ? " as a gift, and you accepted it."
+                : " as a gift, and you refused it."), now);
         addGiftNote(player.getName().getString() + " gave you " + gift.getHoverName().getString()
                 + (accepted ? " as a gift" : ", offering it as a gift") + ". You " + tier.feeling + " it"
                 + (accepted ? "." : ", so you refused it."));
@@ -913,6 +926,19 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         moodTag.putByte("GainDayUsed", (byte) this.mood.gainDayUsed());
         tag.put("Mood", moodTag);
         tag.put("Gifts", this.giftTracker.save());
+        ListTag memories = new ListTag();
+        for (MemoryEntry memory : this.memoryStore.snapshot()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("Type", memory.type().name());
+            entry.putString("Content", memory.content());
+            entry.putString("Source", memory.source());
+            entry.putInt("Importance", memory.importance());
+            entry.putLong("CreatedAt", memory.createdAt());
+            entry.putLong("LastReinforcedAt", memory.lastReinforcedAt());
+            entry.putInt("ReinforcementCount", memory.reinforcementCount());
+            memories.add(entry);
+        }
+        tag.put("LongTermMemories", memories);
     }
 
     @Override
@@ -928,6 +954,26 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
                     moodTag.getLong("GainDayStart"), moodTag.getByte("GainDayUsed"));
         }
         this.giftTracker.load(tag.getCompound("Gifts"));
+        List<MemoryEntry> savedMemories = new ArrayList<>();
+        if (tag.contains("LongTermMemories", Tag.TAG_LIST)) {
+            ListTag memories = tag.getList("LongTermMemories", Tag.TAG_COMPOUND);
+            for (int i = 0; i < memories.size(); i++) {
+                CompoundTag entry = memories.getCompound(i);
+                try {
+                    savedMemories.add(new MemoryEntry(
+                            MemoryType.valueOf(entry.getString("Type")),
+                            entry.getString("Content"),
+                            entry.getString("Source"),
+                            entry.getInt("Importance"),
+                            entry.getLong("CreatedAt"),
+                            entry.getLong("LastReinforcedAt"),
+                            entry.getInt("ReinforcementCount")));
+                } catch (IllegalArgumentException ignored) {
+                    // Ignore malformed/unknown memory types so one bad entry cannot break entity loading.
+                }
+            }
+        }
+        this.memoryStore.restore(savedMemories);
         try {
             this.command = Command.valueOf(tag.getString("Command").toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
