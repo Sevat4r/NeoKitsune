@@ -14,6 +14,7 @@ import javax.annotation.Nullable;
 public class ChatSession {
 
     private final Deque<ChatMessage> history = new ArrayDeque<>();
+    private final Deque<String> recentReplies = new ArrayDeque<>();
     private boolean busy;
     private static final int SUMMARIZE_AT_MESSAGES = 10;
     private static final int KEEP_RECENT_MESSAGES = 4;
@@ -32,6 +33,10 @@ public class ChatSession {
     public void addExchange(String userText, String reply) {
         history.addLast(new ChatMessage("user", userText));
         history.addLast(new ChatMessage("assistant", reply));
+        recentReplies.addLast(reply);
+        while (recentReplies.size() > 6) {
+            recentReplies.removeFirst();
+        }
     }
 
     /** Her most recent reply, or null if she hasn't said anything yet. */
@@ -51,18 +56,7 @@ public class ChatSession {
         if (candidate.isEmpty()) {
             return false;
         }
-        int checked = 0;
-        for (var iterator = history.descendingIterator(); iterator.hasNext() && checked < 6;) {
-            ChatMessage message = iterator.next();
-            if (!"assistant".equals(message.role())) {
-                continue;
-            }
-            checked++;
-            if (candidate.equals(normalizeReply(message.content()))) {
-                return true;
-            }
-        }
-        return false;
+        return recentReplies.stream().anyMatch(previous -> candidate.equals(normalizeReply(previous)));
     }
 
     private static String normalizeReply(String reply) {
@@ -123,6 +117,7 @@ public class ChatSession {
 
     public void clear() {
         history.clear();
+        recentReplies.clear();
         summarizationPending = false;
     }
 }
