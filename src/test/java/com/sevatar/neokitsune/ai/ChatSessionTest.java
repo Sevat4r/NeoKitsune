@@ -26,6 +26,8 @@ class ChatSessionTest {
         assertEquals(4, session.snapshot().size());
         assertEquals("player 3", session.snapshot().get(0).content());
         assertEquals("reply 4", session.snapshot().get(3).content());
+        // Deduplication remembers replies even after their chat messages roll into long-term memory.
+        assertTrue(session.isRecentReplyDuplicate("reply 0"));
     }
 
     @Test
