@@ -71,7 +71,7 @@ public class CompanionMenu extends AbstractContainerMenu {
     /** Task controls sit left of Orders; the gift panel remains above Orders. */
     public static final int TASK_PANEL_X = PANEL_X;
     public static final int ORDER_PANEL_X = PANEL_X + PANEL_WIDTH + 2;
-    public static final int GIFT_PANEL_X = ORDER_PANEL_X;
+    public static final int GIFT_PANEL_X = TASK_PANEL_X;
     public static final int PANEL_HEIGHT = 62;
     /** Second panel under the gift panel, holding the Follow / Stay / Stop buttons. */
     public static final int ORDER_PANEL_Y = PANEL_HEIGHT + 2;
