@@ -156,6 +156,20 @@ class MemoryStoreTest {
     }
 
     @Test
+    void rollingConversationSummaryReplacesPreviousVersion() {
+        MemoryStore memories = new MemoryStore();
+        memories.replaceConversationSummary("We built a garden.", 100L);
+        memories.replaceConversationSummary("We built a garden and explored a village.", 200L);
+
+        List<MemoryEntry> summaries = memories.snapshot().stream()
+                .filter(entry -> entry.source().equals("conversation_summary"))
+                .toList();
+        assertEquals(1, summaries.size());
+        assertEquals("We built a garden and explored a village.", summaries.get(0).content());
+        assertEquals("We built a garden and explored a village.", memories.latestConversationSummary());
+    }
+
+    @Test
     void blankMemoryIsRejected() {
         MemoryStore memories = new MemoryStore();
         assertThrows(IllegalArgumentException.class,
