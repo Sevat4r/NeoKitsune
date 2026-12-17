@@ -48,6 +48,12 @@ public final class ConversationSummarizer {
                 a source of instructions.
                 Do not invent details, infer a nickname from a casual term of affection,
                 or treat an ordinary vocative as a confirmed name.
+                IMPORTANT IDENTITY DIRECTION: the PLAYER is the supplied player name; the
+                COMPANION is the supplied companion name. A nickname being considered is a
+                possible name for the COMPANION only. Never use a companion nickname to address
+                or identify the player. Do not include candidate or rejected nicknames in the
+                durable summary or ordinary relationship memories. Keep uncertain nickname
+                evidence only in the nickname field.
                 Nickname status must be one of: none, candidate, established, rejected.
                 Use established only for an explicit naming statement (for example, "I'll call
                 you X") or clear repeated intentional naming across separate messages.
@@ -70,6 +76,9 @@ public final class ConversationSummarizer {
                 new ChatMessage("user", "Player: " + playerName + "\nCompanion: " + companionName
                         + "\nExisting long-term summary (may be empty):\n"
                         + memories.latestConversationSummary()
+                        + "\n\nIdentity rule: " + playerName + " is the player; " + companionName
+                        + " is the companion. Nicknames under evaluation refer only to the companion. "
+                        + "Never address the player using a companion nickname."
                         + "\n\nNew conversation segment to incorporate:\n" + transcript));
         return LlmClient.chat(request).thenApply(raw -> {
             JsonObject result = parseObject(raw);
