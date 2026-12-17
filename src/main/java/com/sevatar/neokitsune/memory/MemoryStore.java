@@ -201,7 +201,7 @@ public final class MemoryStore {
                 overlap += token.length() > 4 ? 2 : 1;
             }
         }
-        return overlap * 10 + entry.importance();
+        return overlap == 0 ? 0 : overlap * 10 + entry.importance();
     }
 
     private static List<String> tokens(String text) {
