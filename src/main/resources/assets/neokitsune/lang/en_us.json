@@ -123,4 +123,15 @@
   "message.neokitsune.ofuda.no_room": "There's no room beside the fire for her",
   "message.neokitsune.ofuda.failed": "The spirit won't answer here",
   "message.neokitsune.ofuda.revived": "%s returns from the soul fire!"
+,
+  "screen.neokitsune.companion.tasks": "Tasks",
+  "screen.neokitsune.companion.task.farm": "Farm",
+  "screen.neokitsune.companion.task.farm.tooltip": "Plant seeds on nearby empty farmland",
+  "screen.neokitsune.companion.task.harvest": "Crop",
+  "screen.neokitsune.companion.task.harvest.tooltip": "Harvest nearby mature crops",
+  "screen.neokitsune.companion.task.wood": "Wood",
+  "screen.neokitsune.companion.task.wood.tooltip": "Gather nearby tree logs",
+  "screen.neokitsune.companion.task.mine": "Mine",
+  "screen.neokitsune.companion.task.mine.tooltip": "Mine nearby vanilla ores",
+  "message.neokitsune.task.started": "%s task started"
 }
