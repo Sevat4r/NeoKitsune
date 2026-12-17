@@ -177,6 +177,25 @@ public final class MemoryStore {
                 .toList();
     }
 
+    /** Returns the current rolling conversation summary, if one exists. */
+    public String latestConversationSummary() {
+        return this.entries.stream()
+                .filter(entry -> entry.source().equals("conversation_summary"))
+                .max(Comparator.comparingLong(MemoryEntry::lastReinforcedAt))
+                .map(MemoryEntry::content)
+                .orElse("");
+    }
+
+    /** Replaces the rolling summary only after a new summary has been validated. */
+    public void replaceConversationSummary(String summary, long timestamp) {
+        String clean = normalizeContent(summary);
+        if (clean.isBlank()) {
+            return;
+        }
+        this.entries.removeIf(entry -> entry.source().equals("conversation_summary"));
+        remember(MemoryType.EPISODIC, clean, "conversation_summary", 3, timestamp);
+    }
+
     /** Compact prompt section; empty when no memory matches the current message. */
     public String formatContext(String query, int limit) {
         List<MemoryEntry> matches = retrieve(query, limit);
