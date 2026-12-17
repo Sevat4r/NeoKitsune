@@ -44,6 +44,10 @@ public final class ChatService {
                 ? playerText.substring(0, MAX_INPUT_CHARS)
                 : playerText;
 
+        if (kitsune.isOwnedBy(player)) {
+            kitsune.getMemoryStore().observeConversation(text, player.getName().getString(),
+                    kitsune.level().getGameTime());
+        }
         session.setBusy(true);
 
         classifySignals(text, session.lastReply(), name).whenComplete((signals, error) -> server.execute(() -> {
@@ -200,6 +204,10 @@ public final class ChatService {
         // pays the most attention: mood (none when neutral), gifts since her last reply, and the
         // intent note. Earlier replies in the history were in another mood, so this must win over them.
         StringBuilder cue = new StringBuilder();
+        String memoryContext = kitsune.getMemoryStore().formatContext(text, 5);
+        if (!memoryContext.isBlank()) {
+            cue.append(memoryContext).append(' ');
+        }
         String moodText = kitsune.buildMoodText();
         if (moodText != null) {
             cue.append(moodText);
