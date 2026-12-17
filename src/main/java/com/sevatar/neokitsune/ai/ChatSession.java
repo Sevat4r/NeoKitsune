@@ -7,7 +7,6 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-
 /**
  * Conversation memory for one Kitsune. Only completed exchanges are stored
  * (a user message plus its reply). Not saved to disk. Server thread only.
@@ -16,7 +15,10 @@ public class ChatSession {
 
     private final Deque<ChatMessage> history = new ArrayDeque<>();
     private boolean busy;
-    private static final int MAX_RECENT_MESSAGES = 10;
+    private static final int SUMMARIZE_AT_MESSAGES = 10;
+    private static final int KEEP_RECENT_MESSAGES = 4;
+    private static final int MIN_MESSAGES_FOR_SUMMARY = 6;
+    private static final int MAX_SUMMARY_TRIGGER_CHARS = 6000;
     private boolean summarizationPending;
 
     public boolean isBusy() {
@@ -30,11 +32,6 @@ public class ChatSession {
     public void addExchange(String userText, String reply) {
         history.addLast(new ChatMessage("user", userText));
         history.addLast(new ChatMessage("assistant", reply));
-        // Keep a compact, whole-exchange window. Summarization is triggered at ten messages.
-        while (history.size() > MAX_RECENT_MESSAGES && history.size() >= 2) {
-            history.removeFirst();
-            history.removeFirst();
-        }
     }
 
     /** Her most recent reply, or null if she hasn't said anything yet. */
@@ -48,17 +45,36 @@ public class ChatSession {
         return new ArrayList<>(history);
     }
 
-    /** Returns and locks a full ten-message window until summarization finishes. */
+    /**
+     * Selects an older, complete-exchange prefix for summarization.
+     * Normally triggers at ten messages; a large conversation can trigger earlier.
+     * The newest four messages are retained as short-term conversational context.
+     */
     @Nullable
     public List<ChatMessage> beginSummarization() {
-        if (summarizationPending || history.size() < MAX_RECENT_MESSAGES) {
+        if (summarizationPending || history.size() < MIN_MESSAGES_FOR_SUMMARY) {
             return null;
         }
+
+        int totalChars = history.stream().mapToInt(message -> message.content().length()).sum();
+        if (history.size() < SUMMARIZE_AT_MESSAGES && totalChars < MAX_SUMMARY_TRIGGER_CHARS) {
+            return null;
+        }
+
+        int keepCount = Math.min(KEEP_RECENT_MESSAGES, history.size() - 2);
+        // Exchanges are always stored as user/assistant pairs, so this remains an even boundary.
+        int summarizeCount = history.size() - keepCount;
+        if (summarizeCount < 2) {
+            return null;
+        }
+
+        List<ChatMessage> snapshot = snapshot();
+        List<ChatMessage> selected = List.copyOf(snapshot.subList(0, summarizeCount));
         summarizationPending = true;
-        return snapshot();
+        return selected;
     }
 
-    /** Drops only the exact window that was successfully summarized. */
+    /** Drops only the exact selected prefix after a successful summary. */
     public void finishSummarization(List<ChatMessage> summarized, boolean success) {
         if (success && summarized != null && history.size() >= summarized.size()) {
             boolean matches = true;
