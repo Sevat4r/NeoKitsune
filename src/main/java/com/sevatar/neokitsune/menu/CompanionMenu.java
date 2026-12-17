@@ -13,6 +13,11 @@ import com.sevatar.neokitsune.gift.GearScore;
 import com.sevatar.neokitsune.gift.GiftMark;
 import com.sevatar.neokitsune.item.ModDataComponents;
 import com.sevatar.neokitsune.mood.MoodBand;
+import com.sevatar.neokitsune.task.TaskScheduler;
+import com.sevatar.neokitsune.task.FarmingTask;
+import com.sevatar.neokitsune.task.HarvestingTask;
+import com.sevatar.neokitsune.task.WoodGatheringTask;
+import com.sevatar.neokitsune.task.MiningTask;
 
 import com.sevatar.neokitsune.entity.custom.CompanionInventory;
 import com.sevatar.neokitsune.entity.custom.Kitsune;
@@ -54,6 +59,10 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int BUTTON_FOLLOW = 2;
     public static final int BUTTON_STAY = 3;
     public static final int BUTTON_STOP = 4;
+    public static final int BUTTON_FARM = 5;
+    public static final int BUTTON_HARVEST = 6;
+    public static final int BUTTON_GATHER_WOOD = 7;
+    public static final int BUTTON_MINE = 8;
 
     public static final int GIFT_SLOT = SIZE;
     private static final int PLAYER_START = GIFT_SLOT + 1;
@@ -65,6 +74,8 @@ public class CompanionMenu extends AbstractContainerMenu {
     /** Second panel under the gift panel, holding the Follow / Stay / Stop buttons. */
     public static final int ORDER_PANEL_Y = PANEL_HEIGHT + 2;
     public static final int ORDER_PANEL_HEIGHT = 69;
+    public static final int TASK_PANEL_Y = ORDER_PANEL_Y + ORDER_PANEL_HEIGHT + 2;
+    public static final int TASK_PANEL_HEIGHT = 83;
     public static final int GIFT_SLOT_X = PANEL_X + (PANEL_WIDTH - 16) / 2;
     public static final int GIFT_SLOT_Y = 20;
 
@@ -272,6 +283,24 @@ public class CompanionMenu extends AbstractContainerMenu {
                 return true;
             }
         }
+        if (this.kitsune != null && player instanceof ServerPlayer taskPlayer
+                && this.kitsune.isOwnedBy(taskPlayer)) {
+            com.sevatar.neokitsune.task.CompanionTask task = switch (id) {
+                case BUTTON_FARM -> new FarmingTask();
+                case BUTTON_HARVEST -> new HarvestingTask();
+                case BUTTON_GATHER_WOOD -> new WoodGatheringTask();
+                case BUTTON_MINE -> new MiningTask();
+                default -> null;
+            };
+            if (task != null) {
+                if (TaskScheduler.start(this.kitsune, task)) {
+                    taskPlayer.sendSystemMessage(Component.translatable(
+                            "message.neokitsune.task.started", task.displayName())
+                            .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+                }
+                return true;
+            }
+        }
         if (id == BUTTON_GIVE && this.kitsune != null && player instanceof ServerPlayer serverPlayer) {
             ItemStack offered = this.giftContainer.getItem(0);
             if (offered.isEmpty()) {
@@ -303,6 +332,9 @@ public class CompanionMenu extends AbstractContainerMenu {
         }
         String name = k.getCharacterName();
         String orderKey = order.name().toLowerCase(Locale.ROOT);
+        if (order == Intent.STOP) {
+            TaskScheduler.cancel(k);
+        }
         if (k.followsOrder(order)) {
             player.sendSystemMessage(Component.translatable("message.neokitsune.order.already", name)
                     .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
