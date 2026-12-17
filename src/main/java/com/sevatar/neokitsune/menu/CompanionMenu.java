@@ -68,13 +68,17 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int CHEST_WIDTH = 176;
     public static final int PANEL_X = CHEST_WIDTH + 2;
     public static final int PANEL_WIDTH = 46;
+    /** Task controls sit left of Orders; the gift panel remains above Orders. */
+    public static final int TASK_PANEL_X = PANEL_X;
+    public static final int ORDER_PANEL_X = PANEL_X + PANEL_WIDTH + 2;
+    public static final int GIFT_PANEL_X = ORDER_PANEL_X;
     public static final int PANEL_HEIGHT = 62;
     /** Second panel under the gift panel, holding the Follow / Stay / Stop buttons. */
     public static final int ORDER_PANEL_Y = PANEL_HEIGHT + 2;
     public static final int ORDER_PANEL_HEIGHT = 69;
-    public static final int TASK_PANEL_Y = ORDER_PANEL_Y + ORDER_PANEL_HEIGHT + 2;
+    public static final int TASK_PANEL_Y = ORDER_PANEL_Y;
     public static final int TASK_PANEL_HEIGHT = 83;
-    public static final int GIFT_SLOT_X = PANEL_X + (PANEL_WIDTH - 16) / 2;
+    public static final int GIFT_SLOT_X = GIFT_PANEL_X + (PANEL_WIDTH - 16) / 2;
     public static final int GIFT_SLOT_Y = 20;
 
     private static final int STAT_HEALTH = 0;      // x10
