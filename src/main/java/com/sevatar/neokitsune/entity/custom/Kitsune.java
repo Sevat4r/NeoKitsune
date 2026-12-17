@@ -25,6 +25,9 @@ import com.sevatar.neokitsune.pack.KitsunePack;
 import com.sevatar.neokitsune.pack.PackManager;
 import com.sevatar.neokitsune.pack.RemotePacks;
 import com.sevatar.neokitsune.task.TaskScheduler;
+import com.sevatar.neokitsune.task.FarmingTask;
+import com.sevatar.neokitsune.task.WoodGatheringTask;
+import com.sevatar.neokitsune.task.MiningTask;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -811,6 +814,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         String ownerName = speaker.getName().getString();
         switch (intent) {
             case FOLLOW -> {
+                TaskScheduler.cancel(this);
                 if (refusesOrder(Command.FOLLOW)) {
                     return refusalNote("follow them", ownerName);
                 }
@@ -818,6 +822,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
                 return "You have just started following " + ownerName + " wherever they go.";
             }
             case STAY -> {
+                TaskScheduler.cancel(this);
                 if (refusesOrder(Command.STAY)) {
                     return refusalNote("stay here", ownerName);
                 }
@@ -825,8 +830,21 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
                 return "You have just agreed to stay here and wait for " + ownerName + ".";
             }
             case STOP -> {
+                TaskScheduler.cancel(this);
                 setCommand(Command.IDLE);
                 return "You have just stopped what you were doing and are free to wander.";
+            }
+            case FARM -> {
+                TaskScheduler.start(this, new FarmingTask());
+                return "You have started farming nearby crops: harvesting ripe plants and replanting where possible.";
+            }
+            case WOOD -> {
+                TaskScheduler.start(this, new WoodGatheringTask());
+                return "You have started gathering wood by chopping nearby natural trees. You need an axe in your main hand.";
+            }
+            case MINE -> {
+                TaskScheduler.start(this, new MiningTask());
+                return "You have started mining nearby ores.";
             }
             default -> {
                 return null;
