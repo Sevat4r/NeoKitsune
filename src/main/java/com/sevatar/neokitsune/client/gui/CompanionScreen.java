@@ -267,10 +267,11 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 Component.translatable("screen.neokitsune.memories.title"),
                 this.width / 2, y + 8, LABEL_COLOR);
 
-        drawMemoryFilter(graphics, x + 7, y + 25, 34, "All", null);
-        drawMemoryFilter(graphics, x + 43, y + 25, 68, "Experiences", MemoryType.EPISODIC);
-        drawMemoryFilter(graphics, x + 113, y + 25, 43, "Facts", MemoryType.SEMANTIC);
-        drawMemoryFilter(graphics, x + 158, y + 25, 85, "Relationship", MemoryType.RELATIONSHIP);
+        // Allocate extra width to "Experiences" so its label stays inside the button.
+        drawMemoryFilter(graphics, x + 7, y + 25, 30, "All", null);
+        drawMemoryFilter(graphics, x + 40, y + 25, 78, "Experiences", MemoryType.EPISODIC);
+        drawMemoryFilter(graphics, x + 121, y + 25, 40, "Facts", MemoryType.SEMANTIC);
+        drawMemoryFilter(graphics, x + 164, y + 25, 76, "Relationship", MemoryType.RELATIONSHIP);
 
         List<MemoryEntry> entries = filteredMemories();
         if (entries.isEmpty()) {
@@ -325,10 +326,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             int localX = (int) mouseX - x;
             int localY = (int) mouseY - y;
             if (localY >= 25 && localY < 41) {
-                if (localX >= 7 && localX < 41) this.selectedMemoryType = null;
-                else if (localX >= 43 && localX < 111) this.selectedMemoryType = MemoryType.EPISODIC;
-                else if (localX >= 113 && localX < 156) this.selectedMemoryType = MemoryType.SEMANTIC;
-                else if (localX >= 158 && localX < 243) this.selectedMemoryType = MemoryType.RELATIONSHIP;
+                if (localX >= 7 && localX < 37) this.selectedMemoryType = null;
+                else if (localX >= 40 && localX < 118) this.selectedMemoryType = MemoryType.EPISODIC;
+                else if (localX >= 121 && localX < 161) this.selectedMemoryType = MemoryType.SEMANTIC;
+                else if (localX >= 164 && localX < 240) this.selectedMemoryType = MemoryType.RELATIONSHIP;
                 this.memoryPage = 0;
                 return true;
             }
