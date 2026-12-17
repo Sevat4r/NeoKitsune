@@ -10,7 +10,6 @@ import com.google.gson.JsonParser;
 import com.sevatar.neokitsune.ai.ChatMessage;
 import com.sevatar.neokitsune.ai.LlmClient;
 
-import net.minecraft.util.GsonHelper;
 
 /**
  * Uses the configured chat model to distill a complete recent conversation window into
