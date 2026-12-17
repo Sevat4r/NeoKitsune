@@ -116,9 +116,8 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
         int taskY = this.topPos + CompanionMenu.TASK_PANEL_Y + ORDER_FIRST_BUTTON_Y;
         this.taskButton("farm", CompanionMenu.BUTTON_FARM, orderX, taskY, orderWidth);
-        this.taskButton("harvest", CompanionMenu.BUTTON_HARVEST, orderX, taskY + ORDER_STEP, orderWidth);
-        this.taskButton("wood", CompanionMenu.BUTTON_GATHER_WOOD, orderX, taskY + 2 * ORDER_STEP, orderWidth);
-        this.taskButton("mine", CompanionMenu.BUTTON_MINE, orderX, taskY + 3 * ORDER_STEP, orderWidth);
+        this.taskButton("wood", CompanionMenu.BUTTON_GATHER_WOOD, orderX, taskY + ORDER_STEP, orderWidth);
+        this.taskButton("mine", CompanionMenu.BUTTON_MINE, orderX, taskY + 2 * ORDER_STEP, orderWidth);
     }
 
     /** One order button; the server applies the order, so the click only sends the button id. */
