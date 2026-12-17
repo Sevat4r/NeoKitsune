@@ -1,23 +1,21 @@
 package com.sevatar.neokitsune.task;
 
-import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.tags.BlockTags;
 
-/** Chops one connected tree at a time, using and wearing down the axe in the main hand. */
+/** Gathers logs from one local tree area at a time with the main-hand axe. */
 public final class WoodGatheringTask extends BlockGatherTask {
-    private final ArrayDeque<BlockPos> treeLogs = new ArrayDeque<>();
-    private boolean treeSelected;
+    private final Set<BlockPos> skipped = new HashSet<>();
+    private BlockPos treeOrigin;
 
     public WoodGatheringTask() {
         super(10, 64);
@@ -40,36 +38,49 @@ public final class WoodGatheringTask extends BlockGatherTask {
 
     @Override
     protected BlockPos findTarget(Kitsune kitsune, ServerLevel level) {
-        while (!treeLogs.isEmpty()) {
-            BlockPos next = treeLogs.removeFirst();
-            if (level.hasChunkAt(next) && matches(level.getBlockState(next))) {
-                return next;
-            }
+        if (treeOrigin == null || !hasRemainingLogs(level)) {
+            skipped.clear();
+            treeOrigin = super.findTarget(kitsune, level);
+            if (treeOrigin == null) return null;
         }
-        treeSelected = false;
-        BlockPos first = super.findTarget(kitsune, level);
-        if (first == null) return null;
 
-        // Snapshot the connected log structure so the companion finishes this tree before
-        // looking for another one. The cap prevents huge modded structures from monopolizing it.
-        Set<BlockPos> seen = new HashSet<>();
-        ArrayDeque<BlockPos> pending = new ArrayDeque<>();
-        pending.add(first);
-        seen.add(first);
-        while (!pending.isEmpty() && seen.size() < 64) {
-            BlockPos current = pending.removeFirst();
-            for (Direction direction : Direction.values()) {
-                BlockPos neighbor = current.relative(direction);
-                if (seen.size() >= 64 || !level.hasChunkAt(neighbor) || !matches(level.getBlockState(neighbor))) {
-                    continue;
-                }
-                if (seen.add(neighbor)) pending.addLast(neighbor);
+        // Scan the whole canopy-sized volume, not just face-connected logs. This catches
+        // branches separated by leaves and logs with small generation gaps.
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                treeOrigin.offset(-6, -2, -6), treeOrigin.offset(6, 14, 6))) {
+            if (!level.hasChunkAt(pos)) continue;
+            BlockPos candidate = pos.immutable();
+            if (skipped.contains(candidate) || !matches(level.getBlockState(candidate))) continue;
+            double distance = kitsune.distanceToSqr(candidate.getX() + 0.5D,
+                    candidate.getY() + 0.5D, candidate.getZ() + 0.5D);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = candidate;
             }
         }
-        treeLogs.addAll(seen);
-        treeLogs.remove(first);
-        treeSelected = true;
-        return first;
+        if (best == null) {
+            treeOrigin = null;
+            skipped.clear();
+        }
+        return best;
+    }
+
+    private boolean hasRemainingLogs(ServerLevel level) {
+        if (treeOrigin == null) return false;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                treeOrigin.offset(-6, -2, -6), treeOrigin.offset(6, 14, 6))) {
+            if (level.hasChunkAt(pos) && matches(level.getBlockState(pos))
+                    && !skipped.contains(pos.immutable())) return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected void onTargetUnreachable(Kitsune kitsune, ServerLevel level, BlockPos target) {
+        // Do not let a log buried in an inaccessible leaf pocket freeze the whole task.
+        skipped.add(target.immutable());
     }
 
     @Override
@@ -79,15 +90,12 @@ public final class WoodGatheringTask extends BlockGatherTask {
         if (hardness <= 0.0F) return 1.0F;
         float speed = axe.getDestroySpeed(state);
         boolean correctTool = axe.isCorrectToolForDrops(state);
-        float divisor = correctTool ? 30.0F : 100.0F;
-        return Math.max(0.001F, speed / hardness / divisor);
+        return Math.max(0.001F, speed / hardness / (correctTool ? 30.0F : 100.0F));
     }
 
     @Override
     protected void onBlockBroken(Kitsune kitsune) {
         ItemStack axe = kitsune.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (!axe.isEmpty()) {
-            axe.hurtAndBreak(1, kitsune, EquipmentSlot.MAINHAND);
-        }
+        if (!axe.isEmpty()) axe.hurtAndBreak(1, kitsune, EquipmentSlot.MAINHAND);
     }
 }
