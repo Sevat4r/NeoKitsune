@@ -17,7 +17,7 @@ public final class FarmingTask extends CompanionTask {
     private BlockPos target;
     private int worked;
     private int cooldown;
-    private boolean plantingPhase;\n
+    private boolean plantingPhase;
 
     @Override
     public String displayName() {
