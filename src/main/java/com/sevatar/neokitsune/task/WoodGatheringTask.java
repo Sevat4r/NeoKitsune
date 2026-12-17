@@ -1,7 +1,7 @@
 package com.sevatar.neokitsune.task;
 
 import java.util.ArrayDeque;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import com.sevatar.neokitsune.entity.custom.Kitsune;
@@ -93,8 +93,8 @@ public final class WoodGatheringTask extends BlockGatherTask {
     }
 
     private Set<BlockPos> findTreeLogs(ServerLevel level, BlockPos base) {
-        Set<BlockPos> visited = new HashSet<>();
-        Set<BlockPos> logs = new HashSet<>();
+        Set<BlockPos> visited = new LinkedHashSet<>();
+        Set<BlockPos> logs = new LinkedHashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(base);
         visited.add(base);
