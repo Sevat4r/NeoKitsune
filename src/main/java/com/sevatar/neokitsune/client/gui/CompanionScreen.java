@@ -77,7 +77,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     public CompanionScreen(CompanionMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         this.imageWidth = CompanionMenu.PANEL_X + CompanionMenu.PANEL_WIDTH;
-        this.imageHeight = 114 + CompanionMenu.ROWS * 18;
+        this.imageHeight = CompanionMenu.TASK_PANEL_Y + CompanionMenu.TASK_PANEL_HEIGHT + 4;
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
@@ -113,6 +113,12 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         this.followButton = orderButton("follow", CompanionMenu.BUTTON_FOLLOW, orderX, orderY, orderWidth);
         this.stayButton = orderButton("stay", CompanionMenu.BUTTON_STAY, orderX, orderY + ORDER_STEP, orderWidth);
         this.stopButton = orderButton("stop", CompanionMenu.BUTTON_STOP, orderX, orderY + 2 * ORDER_STEP, orderWidth);
+
+        int taskY = this.topPos + CompanionMenu.TASK_PANEL_Y + ORDER_FIRST_BUTTON_Y;
+        this.taskButton("farm", CompanionMenu.BUTTON_FARM, orderX, taskY, orderWidth);
+        this.taskButton("harvest", CompanionMenu.BUTTON_HARVEST, orderX, taskY + ORDER_STEP, orderWidth);
+        this.taskButton("wood", CompanionMenu.BUTTON_GATHER_WOOD, orderX, taskY + 2 * ORDER_STEP, orderWidth);
+        this.taskButton("mine", CompanionMenu.BUTTON_MINE, orderX, taskY + 3 * ORDER_STEP, orderWidth);
     }
 
     /** One order button; the server applies the order, so the click only sends the button id. */
@@ -121,6 +127,17 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                         this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, buttonId))
                 .bounds(x, y, width, BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.order." + key + ".tooltip")))
+                .build();
+        return this.addRenderableWidget(button);
+    }
+
+    /** Starts a server-side activity; the button only sends its menu action id. */
+    private Button taskButton(String key, int buttonId, int x, int y, int width) {
+        Button button = Button.builder(Component.translatable("screen.neokitsune.companion.task." + key), b ->
+                        this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, buttonId))
+                .bounds(x, y, width, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable(
+                        "screen.neokitsune.companion.task." + key + ".tooltip")))
                 .build();
         return this.addRenderableWidget(button);
     }
@@ -202,6 +219,8 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         renderGiftPanel(graphics, x + CompanionMenu.PANEL_X, y);
         renderPanelFrame(graphics, x + CompanionMenu.PANEL_X, y + CompanionMenu.ORDER_PANEL_Y,
                 CompanionMenu.PANEL_WIDTH, CompanionMenu.ORDER_PANEL_HEIGHT);
+        renderPanelFrame(graphics, x + CompanionMenu.PANEL_X, y + CompanionMenu.TASK_PANEL_Y,
+                CompanionMenu.PANEL_WIDTH, CompanionMenu.TASK_PANEL_HEIGHT);
     }
 
     /** A small vanilla-style panel with one slot, drawn with fills so no texture is needed. */
@@ -268,6 +287,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         Component orders = Component.translatable("screen.neokitsune.companion.orders");
         int ordersX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(orders)) / 2;
         graphics.drawString(this.font, orders, ordersX, CompanionMenu.ORDER_PANEL_Y + 7, LABEL_COLOR, false);
+
+        Component tasks = Component.translatable("screen.neokitsune.companion.tasks");
+        int tasksX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(tasks)) / 2;
+        graphics.drawString(this.font, tasks, tasksX, CompanionMenu.TASK_PANEL_Y + 7, LABEL_COLOR, false);
 
         // Gold corner on equipment she was given (drawn over the items)
         for (int i = 0; i < CompanionMenu.SIZE; i++) {
