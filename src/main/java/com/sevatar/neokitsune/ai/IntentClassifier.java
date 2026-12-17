@@ -1,6 +1,7 @@
 package com.sevatar.neokitsune.ai;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
@@ -139,12 +140,13 @@ public final class IntentClassifier {
      */
     private static Intent classifyTaskRequest(String text) {
         String normalized = clean(text).toLowerCase(Locale.ROOT);
-        String action = TASK_REQUEST_PREFIX.matcher(normalized).replaceFirst("");
+        String withoutName = normalized.replaceFirst("^(?:hey\\s+)?kitsune[, ]+","");
+        String action = TASK_REQUEST_PREFIX.matcher(withoutName).replaceFirst("");
         boolean imperative = !action.equals(normalized)
-                || normalized.matches("^(?:farm(?:ing)?|harvest(?:ing)?|plant crops|chop|cut down|fell|woodcutting|mine|mining)\\b.*");
+                || action.matches("^(?:farm(?:ing)?|harvest(?:ing)?|plant crops|chop|cut down|fell|woodcutting|mine|mining)\\b.*");
         if (!imperative) return Intent.NONE;
         if (FARM_REQUEST.matcher(action).find()) return Intent.FARM;
-        if (WOOD_REQUEST.matcher(action).find() || action.matches("^(?:chop|cut down|fell)\\b.*")) return Intent.WOOD;
+        if (WOOD_REQUEST.matcher(action).find() || action.matches("^(?:chop|cut down|fell|woodcutting)\\b.*")) return Intent.WOOD;
         if (MINE_REQUEST.matcher(action).find()) return Intent.MINE;
         return Intent.NONE;
     }
