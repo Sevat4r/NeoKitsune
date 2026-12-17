@@ -101,9 +101,18 @@ public final class ModNetwork {
     private static Kitsune findTarget(ServerPlayer player, String text) {
         List<Kitsune> candidates = findOwnedInRange(player);
         // Sorted nearest first, so the first match is the nearest one
+        // Configured names remain authoritative.
         for (Kitsune k : candidates) {
             if (mentions(text, k.getCharacterName())) {
                 return k;
+            }
+        }
+        // A nickname becomes routable only after MemoryStore has reinforced it at least twice.
+        for (Kitsune k : candidates) {
+            for (String nickname : k.getMemoryStore().establishedNicknames()) {
+                if (mentions(text, nickname)) {
+                    return k;
+                }
             }
         }
         return candidates.isEmpty() ? null : candidates.get(0);
