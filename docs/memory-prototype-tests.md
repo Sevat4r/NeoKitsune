@@ -18,9 +18,13 @@ Run:
 - Capacity pruning removes the least important, oldest entry first.
 - Snapshot/restore preserves timestamps and reinforcement counts.
 - Vague conversation does not create memories.
-- A direct-address nickname is not routable after one use, but is established after repeated use.
-- Common greetings do not become nicknames.
-- A completed four-exchange window creates a bounded episodic summary.
+- Positional nickname parsing is removed: a trailing vocative such as "Paw paw" is not confused with the sentence prefix.
+- Candidate/rejected nicknames are not routable; only a model-established nickname is routable.
+- Explicit nickname rejection removes the active routing nickname.
+- The latest conversation summary is always included alongside relevant retrieved memories.
+- A ten-message rolling chat window is retained until the model successfully summarizes it.
+- Failed summarization preserves the current window for retry.
+- A successful summary clears only the summarized window.
 - Blank memory content is rejected.
 
 ## In-game integration checks
@@ -35,13 +39,15 @@ Run:
 8. Save and exit the world; reload it and inspect `getMemoryStore().snapshot()`. The entries, timestamps and reinforcement counts should remain.
 9. Ask an unrelated question, such as about a nether fortress, and verify that the spruce/ancient-city memories are not injected into that prompt.
 10. Repeat the same preference statement and confirm the store reinforces the existing fact rather than adding a duplicate.
-11. Address Kitsune by a new nickname twice (for example, "Paw paw, are you there?"). After the second use, send another message beginning with that nickname while multiple owned companions are nearby; it should route to the companion that learned the nickname.
-12. Complete four chat exchanges and inspect the memory tab for an episodic conversation summary. Confirm the summary is bounded and survives saving/reloading with the entity.
+11. Tell Kitsune explicitly, "I'll call you Paw paw." After the model summarizes the conversation, verify that the nickname is established and routable. A casual address alone should remain a candidate or be ignored.
+12. Correct/reject a previously established nickname and verify that it no longer routes to that companion.
+13. Complete five chat exchanges (ten messages). Verify that LM Studio is asked to summarize the whole window, the resulting summary/facts appear in the memory tab, and the next chat uses the rolling summary with the new recent window.
+14. Temporarily stop LM Studio during summarization. Verify the current ten-message window is retained and the chat session can retry after the endpoint is available.
 
 ## Prototype limitations
 
-- Conversation extraction and summaries are deterministic/rule-based and English-oriented; summaries condense recent user topics rather than using an LLM to infer hidden meaning.
-- Nickname learning recognizes direct-address phrases at the beginning of a message. It requires two uses before a nickname can affect routing, and the first use is attributed to the currently selected companion (the nearest fallback if no known name matches).
+- Conversation summaries and structured memory extraction use the configured LM Studio chat model. Output is validated as JSON; malformed responses are rejected and the conversation window is retained.
+- Nickname interpretation is model-based and considers the complete conversation. Only the explicit "established" state affects routing; candidates and rejected names do not.
 - Episodic extraction currently relies on a small set of explicit first-person verbs.
 - Relationship memories are currently captured from gift interactions; task milestones and other world events are not wired yet.
 - Retrieval uses token overlap, not embeddings or semantic search.
