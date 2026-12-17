@@ -97,7 +97,20 @@ public final class WoodGatheringTask extends BlockGatherTask {
 
     @Override
     protected void onTargetUnreachable(Kitsune kitsune, ServerLevel level, BlockPos target) {
-        // Do not let a log buried in an inaccessible leaf pocket freeze the whole task.
+        // Clear a nearby leaf layer with the equipped axe, then retry the same log.
+        for (BlockPos pos : BlockPos.betweenClosed(
+                target.offset(-1, -1, -1), target.offset(1, 1, 1))) {
+            BlockPos leaf = pos.immutable();
+            if (!level.hasChunkAt(leaf) || !level.getBlockState(leaf).is(BlockTags.LEAVES)) continue;
+            if (kitsune.distanceToSqr(leaf.getX() + 0.5D, leaf.getY() + 0.5D,
+                    leaf.getZ() + 0.5D) > 20.25D) continue;
+            if (level.destroyBlock(leaf, true, kitsune)) {
+                ItemStack axe = kitsune.getItemBySlot(EquipmentSlot.MAINHAND);
+                if (!axe.isEmpty()) axe.hurtAndBreak(1, kitsune, EquipmentSlot.MAINHAND);
+                return;
+            }
+        }
+        // If no reachable leaf can be cleared, skip this log rather than freezing the task.
         skipped.add(target.immutable());
     }
 
