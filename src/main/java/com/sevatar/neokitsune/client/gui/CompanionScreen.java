@@ -9,6 +9,8 @@ import com.sevatar.neokitsune.gift.GiftMark;
 import com.sevatar.neokitsune.item.ModDataComponents;
 import com.sevatar.neokitsune.menu.CompanionMenu;
 import com.sevatar.neokitsune.mood.MoodBand;
+import com.sevatar.neokitsune.memory.MemoryEntry;
+import com.sevatar.neokitsune.memory.MemoryType;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -70,6 +72,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     private Button armorButton;
     private Button memoriesButton;
+    private boolean showingMemories;
+    private MemoryType selectedMemoryType;
+    private int memoryPage;
     private Button giveButton;
     private Button followButton;
     private Button stayButton;
@@ -98,7 +103,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 .build();
         this.addRenderableWidget(this.armorButton);
         this.memoriesButton = Button.builder(Component.translatable("screen.neokitsune.companion.memories"), b ->
-                        this.minecraft.setScreen(new CompanionMemoryScreen(this, this.menu.getMemories())))
+                        this.showingMemories = true)
                 .bounds(this.leftPos + CompanionMenu.ORDER_PANEL_X + CompanionMenu.PANEL_WIDTH - 62,
                         this.topPos - BUTTON_HEIGHT - 2, 62, BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.memories.tooltip")))
@@ -173,6 +178,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         super.render(graphics, mouseX, mouseY, partialTick);
         highlightActiveOrder(graphics);
         this.renderTooltip(graphics, mouseX, mouseY);
+        if (this.showingMemories) {
+            renderMemoryOverlay(graphics);
+        }
         // Help for the empty gift slot (filled slots show the item's own tooltip)
         if (this.hoveredSlot instanceof CompanionMenu.GiftSlot && !this.hoveredSlot.hasItem()
                 && this.menu.getCarried().isEmpty()) {
@@ -216,6 +224,116 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             case COLD -> HEART_WITHERED_HALF;
             case HOSTILE -> HEART_WITHERED_FULL;
         };
+    }
+
+    private static final int MEMORY_PANEL_WIDTH = 250;
+    private static final int MEMORY_PANEL_HEIGHT = 174;
+    private static final int MEMORY_PAGE_SIZE = 4;
+
+    private List<MemoryEntry> filteredMemories() {
+        List<MemoryEntry> result = new java.util.ArrayList<>();
+        List<MemoryEntry> all = this.menu.getMemories();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            MemoryEntry entry = all.get(i);
+            if (this.selectedMemoryType == null || entry.type() == this.selectedMemoryType) {
+                result.add(entry);
+            }
+        }
+        return result;
+    }
+
+    private int memoryPageCount() {
+        return Math.max(1, (filteredMemories().size() + MEMORY_PAGE_SIZE - 1) / MEMORY_PAGE_SIZE);
+    }
+
+    private void renderMemoryOverlay(GuiGraphics graphics) {
+        int x = (this.width - MEMORY_PANEL_WIDTH) / 2;
+        int y = (this.height - MEMORY_PANEL_HEIGHT) / 2;
+        graphics.fill(0, 0, this.width, this.height, 0xA0000000);
+        graphics.fill(x, y, x + MEMORY_PANEL_WIDTH, y + MEMORY_PANEL_HEIGHT, PANEL_BORDER);
+        graphics.fill(x + 1, y + 1, x + MEMORY_PANEL_WIDTH - 1, y + MEMORY_PANEL_HEIGHT - 1, PANEL_FILL);
+        graphics.fill(x + 2, y + 2, x + MEMORY_PANEL_WIDTH - 2, y + 4, PANEL_LIGHT);
+        graphics.drawCenteredString(this.font,
+                Component.translatable("screen.neokitsune.memories.title"),
+                this.width / 2, y + 8, LABEL_COLOR);
+
+        drawMemoryFilter(graphics, x + 7, y + 25, 34, "All", null);
+        drawMemoryFilter(graphics, x + 43, y + 25, 59, "Experiences", MemoryType.EPISODIC);
+        drawMemoryFilter(graphics, x + 104, y + 25, 43, "Facts", MemoryType.SEMANTIC);
+        drawMemoryFilter(graphics, x + 149, y + 25, 94, "Relationship", MemoryType.RELATIONSHIP);
+
+        List<MemoryEntry> entries = filteredMemories();
+        if (entries.isEmpty()) {
+            graphics.drawCenteredString(this.font,
+                    Component.translatable("screen.neokitsune.memories.empty"),
+                    this.width / 2, y + 83, 0x555555);
+        } else {
+            int start = this.memoryPage * MEMORY_PAGE_SIZE;
+            int end = Math.min(entries.size(), start + MEMORY_PAGE_SIZE);
+            for (int i = start; i < end; i++) {
+                MemoryEntry memory = entries.get(i);
+                int rowY = y + 47 + (i - start) * 27;
+                Component text = Component.literal("[" + memory.type().name().toLowerCase(java.util.Locale.ROOT) + "] ")
+                        .withStyle(ChatFormatting.DARK_GRAY)
+                        .append(Component.literal(memory.content()).withStyle(ChatFormatting.BLACK));
+                List<Component> lines = this.font.split(text, MEMORY_PANEL_WIDTH - 18);
+                for (int line = 0; line < Math.min(2, lines.size()); line++) {
+                    graphics.drawString(this.font, lines.get(line), x + 9, rowY + line * 9, 0x202020, false);
+                }
+                String details = "Importance " + memory.importance() + "  |  " + memory.source()
+                        + "  |  x" + memory.reinforcementCount();
+                graphics.drawString(this.font, details, x + 9, rowY + 18, 0x555555, false);
+            }
+        }
+        drawMemoryButton(graphics, x + 7, y + MEMORY_PANEL_HEIGHT - 22, 22, "<");
+        graphics.drawString(this.font, Component.translatable("screen.neokitsune.memories.page",
+                this.memoryPage + 1, memoryPageCount()), x + 36, y + MEMORY_PANEL_HEIGHT - 18, LABEL_COLOR, false);
+        drawMemoryButton(graphics, x + MEMORY_PANEL_WIDTH - 72, y + MEMORY_PANEL_HEIGHT - 22, 22, ">");
+        drawMemoryButton(graphics, x + MEMORY_PANEL_WIDTH - 45, y + MEMORY_PANEL_HEIGHT - 22, 38,
+                Component.translatable("screen.neokitsune.memories.back").getString());
+    }
+
+    private void drawMemoryFilter(GuiGraphics graphics, int x, int y, int width, String label,
+                                  @Nullable MemoryType type) {
+        int color = this.selectedMemoryType == type ? 0xFF777777 : 0xFF999999;
+        graphics.fill(x, y, x + width, y + 16, 0xFF444444);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + 15, color);
+        graphics.drawCenteredString(this.font, label, x + width / 2, y + 4, 0xFFFFFFFF);
+    }
+
+    private void drawMemoryButton(GuiGraphics graphics, int x, int y, int width, String label) {
+        graphics.fill(x, y, x + width, y + 16, 0xFF444444);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + 15, 0xFF999999);
+        graphics.drawCenteredString(this.font, label, x + width / 2, y + 4, 0xFFFFFFFF);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.showingMemories) {
+            int x = (this.width - MEMORY_PANEL_WIDTH) / 2;
+            int y = (this.height - MEMORY_PANEL_HEIGHT) / 2;
+            int localX = (int) mouseX - x;
+            int localY = (int) mouseY - y;
+            if (localY >= 25 && localY < 41) {
+                if (localX >= 7 && localX < 41) this.selectedMemoryType = null;
+                else if (localX >= 43 && localX < 102) this.selectedMemoryType = MemoryType.EPISODIC;
+                else if (localX >= 104 && localX < 147) this.selectedMemoryType = MemoryType.SEMANTIC;
+                else if (localX >= 149 && localX < 243) this.selectedMemoryType = MemoryType.RELATIONSHIP;
+                this.memoryPage = 0;
+                return true;
+            }
+            if (localY >= MEMORY_PANEL_HEIGHT - 22 && localY < MEMORY_PANEL_HEIGHT - 6) {
+                if (localX >= 7 && localX < 29) this.memoryPage = Math.max(0, this.memoryPage - 1);
+                else if (localX >= MEMORY_PANEL_WIDTH - 72 && localX < MEMORY_PANEL_WIDTH - 50) {
+                    this.memoryPage = Math.min(memoryPageCount() - 1, this.memoryPage + 1);
+                } else if (localX >= MEMORY_PANEL_WIDTH - 45 && localX < MEMORY_PANEL_WIDTH - 7) {
+                    this.showingMemories = false;
+                }
+                return true;
+            }
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
