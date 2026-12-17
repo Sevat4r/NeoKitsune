@@ -76,9 +76,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     public CompanionScreen(CompanionMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
-        this.imageWidth = CompanionMenu.PANEL_X + CompanionMenu.PANEL_WIDTH;
-        this.imageHeight = CompanionMenu.TASK_PANEL_Y + CompanionMenu.TASK_PANEL_HEIGHT + 4;
-        this.inventoryLabelY = this.imageHeight - 94;
+        this.imageWidth = CompanionMenu.ORDER_PANEL_X + CompanionMenu.PANEL_WIDTH;
+        this.imageHeight = Math.max(CompanionMenu.TASK_PANEL_Y + CompanionMenu.TASK_PANEL_HEIGHT + 4,
+                CompanionMenu.ROWS * 18 + 17 + 96);
+        this.inventoryLabelY = -1000;
     }
 
     @Override
@@ -100,7 +101,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         this.giveButton = Button.builder(Component.translatable("screen.neokitsune.companion.give"), b ->
                         this.minecraft.gameMode.handleInventoryButtonClick(
                                 this.menu.containerId, CompanionMenu.BUTTON_GIVE))
-                .bounds(this.leftPos + CompanionMenu.PANEL_X + PANEL_INSET,
+                .bounds(this.leftPos + CompanionMenu.GIFT_PANEL_X + PANEL_INSET,
                         this.topPos + CompanionMenu.GIFT_SLOT_Y + 21, giveWidth, BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.translatable("screen.neokitsune.companion.give.tooltip")))
                 .build();
@@ -108,16 +109,17 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         updateGiveButton();
 
         int orderWidth = CompanionMenu.PANEL_WIDTH - 2 * PANEL_INSET;
-        int orderX = this.leftPos + CompanionMenu.PANEL_X + PANEL_INSET;
+        int orderX = this.leftPos + CompanionMenu.ORDER_PANEL_X + PANEL_INSET;
         int orderY = this.topPos + CompanionMenu.ORDER_PANEL_Y + ORDER_FIRST_BUTTON_Y;
         this.followButton = orderButton("follow", CompanionMenu.BUTTON_FOLLOW, orderX, orderY, orderWidth);
         this.stayButton = orderButton("stay", CompanionMenu.BUTTON_STAY, orderX, orderY + ORDER_STEP, orderWidth);
         this.stopButton = orderButton("stop", CompanionMenu.BUTTON_STOP, orderX, orderY + 2 * ORDER_STEP, orderWidth);
 
+        int taskX = this.leftPos + CompanionMenu.TASK_PANEL_X + PANEL_INSET;
         int taskY = this.topPos + CompanionMenu.TASK_PANEL_Y + ORDER_FIRST_BUTTON_Y;
-        this.taskButton("farm", CompanionMenu.BUTTON_FARM, orderX, taskY, orderWidth);
-        this.taskButton("wood", CompanionMenu.BUTTON_GATHER_WOOD, orderX, taskY + ORDER_STEP, orderWidth);
-        this.taskButton("mine", CompanionMenu.BUTTON_MINE, orderX, taskY + 2 * ORDER_STEP, orderWidth);
+        this.taskButton("farm", CompanionMenu.BUTTON_FARM, taskX, taskY, orderWidth);
+        this.taskButton("wood", CompanionMenu.BUTTON_GATHER_WOOD, taskX, taskY + ORDER_STEP, orderWidth);
+        this.taskButton("mine", CompanionMenu.BUTTON_MINE, taskX, taskY + 2 * ORDER_STEP, orderWidth);
     }
 
     /** One order button; the server applies the order, so the click only sends the button id. */
@@ -215,10 +217,10 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         int rows = CompanionMenu.ROWS;
         graphics.blit(CHEST_TEXTURE, x, y, 0, 0, CompanionMenu.CHEST_WIDTH, rows * 18 + 17);
         graphics.blit(CHEST_TEXTURE, x, y + rows * 18 + 17, 0, 126, CompanionMenu.CHEST_WIDTH, 96);
-        renderGiftPanel(graphics, x + CompanionMenu.PANEL_X, y);
-        renderPanelFrame(graphics, x + CompanionMenu.PANEL_X, y + CompanionMenu.ORDER_PANEL_Y,
+        renderGiftPanel(graphics, x + CompanionMenu.GIFT_PANEL_X, y);
+        renderPanelFrame(graphics, x + CompanionMenu.ORDER_PANEL_X, y + CompanionMenu.ORDER_PANEL_Y,
                 CompanionMenu.PANEL_WIDTH, CompanionMenu.ORDER_PANEL_HEIGHT);
-        renderPanelFrame(graphics, x + CompanionMenu.PANEL_X, y + CompanionMenu.TASK_PANEL_Y,
+        renderPanelFrame(graphics, x + CompanionMenu.TASK_PANEL_X, y + CompanionMenu.TASK_PANEL_Y,
                 CompanionMenu.PANEL_WIDTH, CompanionMenu.TASK_PANEL_HEIGHT);
     }
 
@@ -280,15 +282,15 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
 
         Component gift = Component.translatable("screen.neokitsune.companion.gift");
-        int giftX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(gift)) / 2;
+        int giftX = CompanionMenu.GIFT_PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(gift)) / 2;
         graphics.drawString(this.font, gift, giftX, 7, LABEL_COLOR, false);
 
         Component orders = Component.translatable("screen.neokitsune.companion.orders");
-        int ordersX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(orders)) / 2;
+        int ordersX = CompanionMenu.ORDER_PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(orders)) / 2;
         graphics.drawString(this.font, orders, ordersX, CompanionMenu.ORDER_PANEL_Y + 7, LABEL_COLOR, false);
 
         Component tasks = Component.translatable("screen.neokitsune.companion.tasks");
-        int tasksX = CompanionMenu.PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(tasks)) / 2;
+        int tasksX = CompanionMenu.TASK_PANEL_X + (CompanionMenu.PANEL_WIDTH - this.font.width(tasks)) / 2;
         graphics.drawString(this.font, tasks, tasksX, CompanionMenu.TASK_PANEL_Y + 7, LABEL_COLOR, false);
 
         // Gold corner on equipment she was given (drawn over the items)
