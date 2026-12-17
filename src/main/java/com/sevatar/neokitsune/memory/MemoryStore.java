@@ -165,6 +165,9 @@ public final class MemoryStore {
         }
         List<String> queryTokens = tokens(query);
         return this.entries.stream()
+                // Candidate/rejected names are internal evaluation state, never conversational context.
+                .filter(entry -> !entry.source().equals("nickname_candidate")
+                        && !entry.source().equals("nickname_rejected"))
                 .map(entry -> new Scored(entry, score(entry, queryTokens)))
                 .filter(scored -> queryTokens.isEmpty() || scored.score() > 0)
                 .sorted(Comparator.comparingInt(Scored::score).reversed()
