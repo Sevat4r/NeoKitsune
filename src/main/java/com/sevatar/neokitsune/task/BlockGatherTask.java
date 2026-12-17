@@ -80,7 +80,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             BlockPos broken = target;
             if (level.destroyBlock(broken, true, kitsune)) {
                 completed++;
-                collectDrops(kitsune, level);
+                collectDrops(kitsune, level, broken);
             }
             target = null;
             progress = 0.0F;
@@ -107,9 +107,9 @@ public abstract class BlockGatherTask extends CompanionTask {
         return best;
     }
 
-    private static void collectDrops(Kitsune kitsune, ServerLevel level) {
+    private static void collectDrops(Kitsune kitsune, ServerLevel level, BlockPos broken) {
         List<ItemEntity> drops = level.getEntitiesOfClass(ItemEntity.class,
-                kitsune.getBoundingBox().inflate(3.0D), ItemEntity::isAlive);
+                new net.minecraft.world.phys.AABB(broken).inflate(2.0D), ItemEntity::isAlive);
         for (ItemEntity drop : drops) {
             var remainder = kitsune.getInventory().addToStorage(drop.getItem());
             if (remainder.isEmpty()) {
