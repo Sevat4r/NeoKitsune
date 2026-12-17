@@ -704,6 +704,9 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
 
         boolean creative = player.hasInfiniteMaterials();
         ItemStack one = creative ? offered.copyWithCount(1) : offered.split(1);
+        // Eating can consume/mutate the stack. Keep an untouched snapshot for the gift tracker
+        // and relationship memory so the event records the food, not the now-empty "air" stack.
+        ItemStack giftRecord = one.copy();
         FoodProperties food = one.getFoodProperties(this);
         if (food != null && !hasHarmfulEffect(food) && tier.delta > 0) {
             ItemStack remainder = food.usingConvertsTo().map(ItemStack::copy).orElse(ItemStack.EMPTY);
@@ -714,7 +717,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
             }
         }
         // Non-equipment gifts are gone for good, so they can't be given and taken back
-        applyGift(player, one, tier, true, now);
+        applyGift(player, giftRecord, tier, true, now);
         return GiftOutcome.CONSUMED;
     }
 
