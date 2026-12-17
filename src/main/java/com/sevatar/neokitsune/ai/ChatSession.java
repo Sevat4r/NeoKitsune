@@ -7,7 +7,6 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import com.sevatar.neokitsune.config.Config;
 
 /**
  * Conversation memory for one Kitsune. Only completed exchanges are stored
@@ -17,7 +16,8 @@ public class ChatSession {
 
     private final Deque<ChatMessage> history = new ArrayDeque<>();
     private boolean busy;
-    private int completedExchanges;
+    private static final int MAX_RECENT_MESSAGES = 10;
+    private boolean summarizationPending;
 
     public boolean isBusy() {
         return busy;
@@ -28,12 +28,10 @@ public class ChatSession {
     }
 
     public void addExchange(String userText, String reply) {
-        completedExchanges++;
         history.addLast(new ChatMessage("user", userText));
         history.addLast(new ChatMessage("assistant", reply));
-        int max = Config.MAX_HISTORY_MESSAGES.get();
-        // Drop whole exchanges so the history never starts with a lone reply
-        while (history.size() > max && history.size() >= 2) {
+        // Keep a compact, whole-exchange window. Summarization is triggered at ten messages.
+        while (history.size() > MAX_RECENT_MESSAGES && history.size() >= 2) {
             history.removeFirst();
             history.removeFirst();
         }
@@ -50,13 +48,37 @@ public class ChatSession {
         return new ArrayList<>(history);
     }
 
-    /** True once after each four completed exchanges, independent of bounded history size. */
-    public boolean shouldSummarize() {
-        return completedExchanges > 0 && completedExchanges % 4 == 0;
+    /** Returns and locks a full ten-message window until summarization finishes. */
+    @Nullable
+    public List<ChatMessage> beginSummarization() {
+        if (summarizationPending || history.size() < MAX_RECENT_MESSAGES) {
+            return null;
+        }
+        summarizationPending = true;
+        return snapshot();
+    }
+
+    /** Drops only the exact window that was successfully summarized. */
+    public void finishSummarization(List<ChatMessage> summarized, boolean success) {
+        if (success && summarized != null && history.size() >= summarized.size()) {
+            boolean matches = true;
+            int index = 0;
+            for (ChatMessage message : history) {
+                if (index >= summarized.size()) break;
+                if (!message.equals(summarized.get(index++))) {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches) {
+                for (int i = 0; i < summarized.size(); i++) history.removeFirst();
+            }
+        }
+        summarizationPending = false;
     }
 
     public void clear() {
         history.clear();
-        completedExchanges = 0;
+        summarizationPending = false;
     }
 }
