@@ -22,9 +22,11 @@ Run:
 - Candidate/rejected nicknames are not routable; only a model-established nickname is routable.
 - Explicit nickname rejection removes the active routing nickname.
 - The latest conversation summary is always included alongside relevant retrieved memories.
-- A ten-message rolling chat window is retained until the model successfully summarizes it.
-- Failed summarization preserves the current window for retry.
-- A successful summary clears only the summarized window.
+- Hybrid summarization normally triggers at ten messages, or earlier when the conversation exceeds the character budget.
+- The older complete-exchange prefix is summarized while the newest four messages remain in short-term context.
+- Failed summarization preserves the selected prefix for retry.
+- A successful summary removes only the exact summarized prefix.
+- New summary batches are merged with the previous long-term summary, replacing the prior rolling summary rather than accumulating stale copies.
 - Blank memory content is rejected.
 
 ## In-game integration checks
@@ -41,12 +43,14 @@ Run:
 10. Repeat the same preference statement and confirm the store reinforces the existing fact rather than adding a duplicate.
 11. Tell Kitsune explicitly, "I'll call you Paw paw." After the model summarizes the conversation, verify that the nickname is established and routable. A casual address alone should remain a candidate or be ignored.
 12. Correct/reject a previously established nickname and verify that it no longer routes to that companion.
-13. Complete five chat exchanges (ten messages). Verify that LM Studio is asked to summarize the whole window, the resulting summary/facts appear in the memory tab, and the next chat uses the rolling summary with the new recent window.
-14. Temporarily stop LM Studio during summarization. Verify the current ten-message window is retained and the chat session can retry after the endpoint is available.
+13. Complete five chat exchanges (ten messages). Verify that the first six messages are summarized and the newest four remain in short-term chat context.
+14. Send enough long messages to exceed the character budget before ten messages. Verify that summarization starts early while retaining the newest four messages.
+15. Complete another summary cycle. Verify that the previous long-term summary is incorporated into the new one and only one rolling summary remains.
+16. Temporarily stop LM Studio during summarization. Verify the selected older messages are retained and the chat session can retry after the endpoint is available.
 
 ## Prototype limitations
 
-- Conversation summaries and structured memory extraction use the configured LM Studio chat model. Output is validated as JSON; malformed responses are rejected and the conversation window is retained.
+- Conversation summaries and structured memory extraction use the configured LM Studio chat model. Output is validated as JSON; malformed responses are rejected and the selected conversation prefix is retained. The trigger is hybrid: ten messages or a 6,000-character budget, with four newest messages kept in short-term context.
 - Nickname interpretation is model-based and considers the complete conversation. Only the explicit "established" state affects routing; candidates and rejected names do not.
 - Episodic extraction currently relies on a small set of explicit first-person verbs.
 - Relationship memories are currently captured from gift interactions; task milestones and other world events are not wired yet.
