@@ -39,6 +39,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
         if (!hasRequiredTool(kitsune)) {
+            clearBreakingProgress(kitsune, level);
             kitsune.getNavigation().stop();
             finish();
             return;
@@ -52,6 +53,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
         if (target == null || !level.hasChunkAt(target) || !matches(level.getBlockState(target))) {
+            clearBreakingProgress(kitsune, level);
             chooseNextTarget(kitsune, level);
             if (target == null) {
                 finish();
@@ -75,6 +77,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             }
             if (navigationStallTicks >= 100) {
                 BlockPos failed = target;
+                clearBreakingProgress(kitsune, level);
                 target = null;
                 progress = 0.0F;
                 resetNavigationTracking();
@@ -93,6 +96,7 @@ public abstract class BlockGatherTask extends CompanionTask {
         kitsune.getNavigation().stop();
         BlockState state = level.getBlockState(target);
         if (state.isAir() || !matches(state) || state.getDestroySpeed(level, target) < 0.0F) {
+            clearBreakingProgress(kitsune, level);
             target = null;
             progress = 0.0F;
             return;
@@ -111,6 +115,12 @@ public abstract class BlockGatherTask extends CompanionTask {
             target = null;
             progress = 0.0F;
             cooldown = 5;
+        }
+    }
+
+    private void clearBreakingProgress(Kitsune kitsune, ServerLevel level) {
+        if (target != null && level.hasChunkAt(target)) {
+            level.destroyBlockProgress(kitsune.getId(), target, -1);
         }
     }
 
