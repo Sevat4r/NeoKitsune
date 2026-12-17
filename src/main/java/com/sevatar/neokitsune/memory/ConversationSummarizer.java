@@ -89,9 +89,7 @@ public final class ConversationSummarizer {
                             "Possible nickname for " + companionName + ": '" + value + "'. Evidence: "
                                     + clip(evidence, 100) + " Reason: " + clip(reason, 100),
                             "nickname_candidate", 2, timestamp);
-                    case "rejected" -> memories.remember(MemoryType.RELATIONSHIP,
-                            "Player rejected nickname '" + value + "' for " + companionName,
-                            "nickname_rejected", 4, timestamp);
+                    case "rejected" -> memories.rejectNickname(value, companionName, timestamp);
                     default -> { }
                 }
             }
