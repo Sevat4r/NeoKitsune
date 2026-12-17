@@ -46,7 +46,7 @@ public final class ChatService {
 
         if (kitsune.isOwnedBy(player)) {
             kitsune.getMemoryStore().observeConversation(text, player.getName().getString(),
-                    kitsune.level().getGameTime());
+                    name, kitsune.level().getGameTime());
         }
         session.setBusy(true);
 
@@ -256,6 +256,11 @@ public final class ChatService {
                 return;
             }
             session.addExchange(text, cleaned);
+            if (session.snapshot().size() % 8 == 0) {
+                com.sevatar.neokitsune.memory.ConversationSummarizer.summarize(
+                        session.snapshot(), player.getName().getString(),
+                        kitsune.getMemoryStore(), kitsune.level().getGameTime());
+            }
             player.sendSystemMessage(whisperFrom(name, cleaned));
         }));
     }
