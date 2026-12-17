@@ -18,7 +18,7 @@ public final class MemoryStore {
     public static final int DEFAULT_CAPACITY = 128;
     private static final int MAX_CONTENT_LENGTH = 240;
     private static final Pattern PREFERENCE = Pattern.compile(
-            "\\bI\\s+(?:really\\s+)?(like|love|prefer|enjoy|hate|dislike)\\s+([^.!?\\n]{2,120})",
+            "\\bI\\s+(?:(?:really\\s+)?(like|love|prefer|enjoy|hate|dislike)|(?:do not|don't)\\s+(like|enjoy))\\s+([^.!?\\n]{2,120})",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern EXPERIENCE = Pattern.compile(
             "\\b(?:we|I)\\s+(?:just\\s+)?(built|visited|explored|fought|defeated|found|rescued|survived|travelled|traveled)\\s+([^.!?\\n]{2,120})",
@@ -82,8 +82,9 @@ public final class MemoryStore {
 
         Matcher preferences = PREFERENCE.matcher(playerText);
         while (preferences.find()) {
-            String sentiment = preferences.group(1).toLowerCase(Locale.ROOT);
-            String subject = cleanClause(preferences.group(2));
+            String sentiment = preferences.group(1) != null
+                    ? preferences.group(1).toLowerCase(Locale.ROOT) : "dislike";
+            String subject = cleanClause(preferences.group(3));
             if (!subject.isBlank()) {
                 remember(MemoryType.SEMANTIC,
                         playerName + (sentiment.equals("hate") || sentiment.equals("dislike")
