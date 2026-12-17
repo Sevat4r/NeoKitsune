@@ -24,6 +24,7 @@ import com.sevatar.neokitsune.mood.MoodBand;
 import com.sevatar.neokitsune.pack.KitsunePack;
 import com.sevatar.neokitsune.pack.PackManager;
 import com.sevatar.neokitsune.pack.RemotePacks;
+import com.sevatar.neokitsune.task.TaskScheduler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -500,6 +501,7 @@ public class Kitsune extends PathfinderMob implements OwnableEntity {
         super.aiStep();
         if (!this.level().isClientSide && this.isAlive()) {
             updatePackScale();
+            TaskScheduler.tick(this);
             reactToMood(this.mood.tick(this::isOwnerNear));
             boolean regen = this.level().getGameRules().getBoolean(GameRules.RULE_NATURAL_REGENERATION);
             if (regen && this.getHealth() < this.getMaxHealth()) {
