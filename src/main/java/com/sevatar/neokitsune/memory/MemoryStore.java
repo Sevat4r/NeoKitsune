@@ -8,11 +8,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Bounded, deterministic long-term memory for one companion.
+ * Bounded long-term memory for one companion.
  *
- * The first prototype only extracts explicit player preferences and clearly described shared
- * experiences from chat. Objective game events can add relationship memories through remember().
- * It deliberately does not ask an LLM to invent or score facts.
+ * The store validates, deduplicates, ranks, and persists extracted memories. Conversation
+ * interpretation is performed separately by ConversationSummarizer; objective game events
+ * can also add relationship memories directly.
  */
 public final class MemoryStore {
     public static final int DEFAULT_CAPACITY = 128;
