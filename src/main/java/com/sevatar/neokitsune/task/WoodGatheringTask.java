@@ -39,8 +39,7 @@ public final class WoodGatheringTask extends BlockGatherTask {
     @Override
     protected BlockPos findTarget(Kitsune kitsune, ServerLevel level) {
         if (treeOrigin == null || !hasRemainingLogs(level)) {
-            skipped.clear();
-            treeOrigin = super.findTarget(kitsune, level);
+            treeOrigin = findNextUnskippedLog(kitsune, level);
             if (treeOrigin == null) return null;
         }
 
@@ -62,7 +61,26 @@ public final class WoodGatheringTask extends BlockGatherTask {
         }
         if (best == null) {
             treeOrigin = null;
-            skipped.clear();
+        }
+        return best;
+    }
+
+
+    private BlockPos findNextUnskippedLog(Kitsune kitsune, ServerLevel level) {
+        BlockPos origin = kitsune.blockPosition();
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                origin.offset(-10, -4, -10), origin.offset(10, 4, 10))) {
+            if (!level.hasChunkAt(pos)) continue;
+            BlockPos candidate = pos.immutable();
+            if (skipped.contains(candidate) || !matches(level.getBlockState(candidate))) continue;
+            double distance = kitsune.distanceToSqr(candidate.getX() + 0.5D,
+                    candidate.getY() + 0.5D, candidate.getZ() + 0.5D);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = candidate;
+            }
         }
         return best;
     }
