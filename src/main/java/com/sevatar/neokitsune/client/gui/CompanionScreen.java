@@ -178,7 +178,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         highlightActiveOrder(graphics);
-        this.renderTooltip(graphics, mouseX, mouseY);
+        if (!this.showingMemories) {
+            this.renderTooltip(graphics, mouseX, mouseY);
+        }
         // Help for the empty gift slot (filled slots show the item's own tooltip)
         if (this.hoveredSlot instanceof CompanionMenu.GiftSlot && !this.hoveredSlot.hasItem()
                 && this.menu.getCarried().isEmpty()) {
@@ -200,7 +202,12 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
         // Render last so the memory browser fully covers slots, labels, buttons, and tooltips.
         if (this.showingMemories) {
+            // Inventory slots and buttons use their own depth values; move the opaque modal
+            // above the entire container UI rather than relying on draw order alone.
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0D, 0.0D, 1000.0D);
             renderMemoryOverlay(graphics);
+            graphics.pose().popPose();
         }
     }
 
@@ -419,6 +426,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (this.showingMemories) {
+            return;
+        }
         super.renderLabels(graphics, mouseX, mouseY);
 
         Component health = Component.translatable("screen.neokitsune.companion.health",
