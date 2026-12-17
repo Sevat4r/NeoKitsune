@@ -1,7 +1,6 @@
 package com.sevatar.neokitsune.task;
 
 import java.util.List;
-import java.util.function.Predicate;
 
 import com.sevatar.neokitsune.entity.custom.Kitsune;
 import net.minecraft.core.BlockPos;
@@ -37,6 +36,11 @@ public abstract class BlockGatherTask extends CompanionTask {
             finish();
             return;
         }
+        if (!hasRequiredTool(kitsune)) {
+            kitsune.getNavigation().stop();
+            finish();
+            return;
+        }
         if (cooldown > 0) {
             cooldown--;
             return;
@@ -46,7 +50,7 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
         if (target == null || !level.hasChunkAt(target) || !matches(level.getBlockState(target))) {
-            target = findNearest(kitsune, level);
+            target = findTarget(kitsune, level);
             progress = 0.0F;
             if (target == null) {
                 finish();
@@ -74,12 +78,12 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
 
-        float hardness = state.getDestroySpeed(level, target);
-        progress += hardness <= 0.0F ? 1.0F : Math.max(0.001F, 1.0F / (hardness * 30.0F));
+        progress += destroyProgress(kitsune, state, level, target);
         if (progress >= 1.0F) {
             BlockPos broken = target;
             if (level.destroyBlock(broken, true, kitsune)) {
                 completed++;
+                onBlockBroken(kitsune);
                 collectDrops(kitsune, level, broken);
             }
             target = null;
@@ -88,7 +92,18 @@ public abstract class BlockGatherTask extends CompanionTask {
         }
     }
 
-    private BlockPos findNearest(Kitsune kitsune, ServerLevel level) {
+    protected boolean hasRequiredTool(Kitsune kitsune) {
+        return true;
+    }
+
+    protected float destroyProgress(Kitsune kitsune, BlockState state, ServerLevel level, BlockPos pos) {
+        float hardness = state.getDestroySpeed(level, pos);
+        return hardness <= 0.0F ? 1.0F : Math.max(0.001F, 1.0F / (hardness * 30.0F));
+    }
+
+    protected void onBlockBroken(Kitsune kitsune) {}
+
+    protected BlockPos findTarget(Kitsune kitsune, ServerLevel level) {
         BlockPos origin = kitsune.blockPosition();
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
