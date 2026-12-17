@@ -21,6 +21,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -276,7 +277,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 Component text = Component.literal("[" + memory.type().name().toLowerCase(java.util.Locale.ROOT) + "] ")
                         .withStyle(ChatFormatting.DARK_GRAY)
                         .append(Component.literal(memory.content()).withStyle(ChatFormatting.BLACK));
-                List<Component> lines = this.font.split(text, MEMORY_PANEL_WIDTH - 18);
+                List<FormattedCharSequence> lines = this.font.split(text, MEMORY_PANEL_WIDTH - 18);
                 for (int line = 0; line < Math.min(2, lines.size()); line++) {
                     graphics.drawString(this.font, lines.get(line), x + 9, rowY + line * 9, 0x202020, false);
                 }
