@@ -204,6 +204,11 @@ public final class ChatService {
         // pays the most attention: mood (none when neutral), gifts since her last reply, and the
         // intent note. Earlier replies in the history were in another mood, so this must win over them.
         StringBuilder cue = new StringBuilder();
+        String playerName = player.getName().getString();
+        cue.append("Identity reminder: you are ").append(name).append("; the player is ")
+                .append(playerName).append(". Any nickname in memory refers to you, the companion, ")
+                .append("not to the player. Address the player by their player name unless they ")
+                .append("explicitly ask you to use another name for them. ");
         String memoryContext = kitsune.getMemoryStore().formatContext(text, 5);
         if (!memoryContext.isBlank()) {
             cue.append(memoryContext).append(' ');
