@@ -155,9 +155,7 @@ public final class ChatService {
     private record Signals(Intent intent, Emotion emotion) {}
 
     private static CompletableFuture<Signals> classifySignals(String text, @Nullable String lastReply, String name) {
-        CompletableFuture<Intent> intent = IntentClassifier.isActive()
-                ? IntentClassifier.classify(text, lastReply, name)
-                : CompletableFuture.completedFuture(Intent.NONE);
+        CompletableFuture<Intent> intent = IntentClassifier.classify(text, lastReply, name);
         CompletableFuture<Emotion> emotion = EmotionClassifier.isActive()
                 ? EmotionClassifier.classify(text, lastReply, name)
                 : CompletableFuture.completedFuture(Emotion.NONE);
