@@ -9,6 +9,9 @@ public enum Intent {
     FOLLOW,
     STAY,
     STOP,
+    FARM,
+    WOOD,
+    MINE,
     NONE;
 
     /** Reads the model's one-word answer. Anything unexpected counts as NONE. */
@@ -23,6 +26,9 @@ public enum Intent {
             case "follow" -> FOLLOW;
             case "stay" -> STAY;
             case "stop" -> STOP;
+            case "farm", "farming", "harvest", "harvesting" -> FARM;
+            case "wood", "chop", "chopping", "lumber" -> WOOD;
+            case "mine", "mining" -> MINE;
             case "none" -> NONE;
             default -> {
                 NeoKitsune.LOGGER.warn("Intent model gave an unexpected answer '{}', treating it as none", raw);
