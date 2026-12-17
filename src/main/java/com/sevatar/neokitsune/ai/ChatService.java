@@ -256,7 +256,7 @@ public final class ChatService {
                 return;
             }
             session.addExchange(text, cleaned);
-            if (session.snapshot().size() % 8 == 0) {
+            if (session.shouldSummarize()) {
                 com.sevatar.neokitsune.memory.ConversationSummarizer.summarize(
                         session.snapshot(), player.getName().getString(),
                         kitsune.getMemoryStore(), kitsune.level().getGameTime());
