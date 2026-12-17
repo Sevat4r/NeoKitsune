@@ -256,10 +256,18 @@ public final class ChatService {
                 return;
             }
             session.addExchange(text, cleaned);
-            if (session.shouldSummarize()) {
+            List<ChatMessage> summaryWindow = session.beginSummarization();
+            if (summaryWindow != null) {
+                // Keep the session locked until the model has either committed the summary or failed.
+                session.setBusy(true);
                 com.sevatar.neokitsune.memory.ConversationSummarizer.summarize(
-                        session.snapshot(), player.getName().getString(),
-                        kitsune.getMemoryStore(), kitsune.level().getGameTime());
+                        summaryWindow, player.getName().getString(), name,
+                        kitsune.getMemoryStore(), kitsune.level().getGameTime())
+                        .whenComplete((success, summaryError) -> server.execute(() -> {
+                            session.finishSummarization(summaryWindow, Boolean.TRUE.equals(success)
+                                    && summaryError == null);
+                            session.setBusy(false);
+                        }));
             }
             player.sendSystemMessage(whisperFrom(name, cleaned));
         }));
