@@ -129,9 +129,25 @@ public final class MemoryStore {
         if (clean.isBlank() || clean.length() > 32 || clean.equalsIgnoreCase(companionName)) {
             return;
         }
+        // A newly established name supersedes the previous active nickname for this companion.
+        this.entries.removeIf(entry -> entry.type() == MemoryType.RELATIONSHIP
+                && entry.source().equals("nickname_established")
+                && entry.content().startsWith("Player calls " + companionName + " as '")
+                && !entry.content().equals("Player calls " + companionName + " as '" + clean + "'"));
         remember(MemoryType.RELATIONSHIP,
                 "Player calls " + companionName + " as '" + clean + "'",
                 "nickname_established", 5, timestamp);
+    }
+
+    public void rejectNickname(String nickname, String companionName, long timestamp) {
+        String clean = nickname == null ? "" : nickname.trim().replaceAll("\\s+", " ");
+        if (clean.isBlank()) return;
+        this.entries.removeIf(entry -> entry.type() == MemoryType.RELATIONSHIP
+                && entry.source().equals("nickname_established")
+                && entry.content().equals("Player calls " + companionName + " as '" + clean + "'"));
+        remember(MemoryType.RELATIONSHIP,
+                "Player rejected nickname '" + clean + "' for " + companionName,
+                "nickname_rejected", 4, timestamp);
     }
 
     /** Records a game-observed relationship event, such as a gift or a completed shared task. */
