@@ -99,8 +99,10 @@ public abstract class BlockGatherTask extends CompanionTask {
         }
 
         progress += destroyProgress(kitsune, state, level, target);
+        level.destroyBlockProgress(kitsune.getId(), target, Math.min(9, (int) (progress * 10.0F)));
         if (progress >= 1.0F) {
             BlockPos broken = target;
+            level.destroyBlockProgress(kitsune.getId(), broken, -1);
             if (breakTarget(kitsune, level, broken)) {
                 completed++;
                 onBlockBroken(kitsune);
