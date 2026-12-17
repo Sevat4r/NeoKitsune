@@ -17,7 +17,7 @@ public final class FarmingTask extends CompanionTask {
     private BlockPos target;
     private int worked;
     private int cooldown;
-    private boolean plantingPhase;
+    private boolean plantingPhase;\n
 
     @Override
     public String displayName() {
@@ -35,8 +35,9 @@ public final class FarmingTask extends CompanionTask {
             return;
         }
         if (worked >= 32) {
-            finish();
-            return;
+            worked = 0;
+            plantingPhase = false;
+            target = null;
         }
 
         // Always harvest ripe crops first. Once none remain nearby, fill empty farmland.
@@ -72,8 +73,15 @@ public final class FarmingTask extends CompanionTask {
                 || !level.getBlockState(target.above()).isAir()) {
             target = findPlantingSpot(kitsune, level);
             if (target == null) {
-                finish();
-                return;
+                // No ripe crops right now: wait and rescan instead of ending the activity.
+                plantingPhase = true;
+                target = findPlantingSpot(kitsune, level);
+                if (target == null) {
+                    plantingPhase = false;
+                    worked = 0;
+                    cooldown = 100;
+                    return;
+                }
             }
         }
 
@@ -89,7 +97,11 @@ public final class FarmingTask extends CompanionTask {
         kitsune.getNavigation().stop();
         SeedChoice choice = findSeed(kitsune);
         if (choice == null) {
-            finish();
+            // Keep the task alive: seeds may be added to storage later.
+            target = null;
+            plantingPhase = false;
+            worked = 0;
+            cooldown = 100;
             return;
         }
         if (!level.getBlockState(target).is(Blocks.FARMLAND)
