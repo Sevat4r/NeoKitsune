@@ -1,4 +1,4 @@
-# Neo Kitsune: Quick Guide
+# Neo Kitsune: User's Guide
 
 Neo Kitsune adds a kitsune companion who follows you, fights at your side, remembers how you treat her and talks back through a language model.
 
@@ -23,6 +23,37 @@ Neo Kitsune adds a kitsune companion who follows you, fights at your side, remem
 | Show/hide her armor | Toggle it in her inventory |
 
 **Gifts:** each Kitsune has favorites and things she hates. Food and trinkets get used up, and equipment she likes, she'll wear. If you take a gift back without giving her something in its place, she'll be upset.
+
+## Companion tasks
+
+You can ask your Kitsune to gather resources using the **Tasks** panel in her inventory, or by speaking to her in chat when an `intentModel` is configured.
+
+| Task | What she does | Notes |
+|---|---|---|
+| **Farm** | Harvests nearby fully grown vanilla crops, collects the drops, then replants empty farmland when she has suitable seeds or crops in her storage. | Supports wheat, carrots, potatoes and beetroot. |
+| **Gather wood** | Finds and fells nearby naturally shaped trees, then gathers the logs. | She must have an **axe in her main hand**. Tree checks are deliberately conservative to reduce the chance of treating player-built log structures as trees. |
+| **Mine** | Searches nearby for vanilla ore blocks, mines them progressively and collects the drops. | Includes coal, iron, copper, gold, redstone, lapis, diamond and emerald ores. |
+
+Chat examples: **"farm"**, **"harvest these crops"**, **"gather wood"**, **"chop trees"** or **"mine nearby ores"**. The intent model maps these requests to the matching task. You can also use the task buttons directly, without chat intent detection.
+
+Only one task runs at a time. Starting another task replaces the current one. Use **Stop** in the Orders panel, or tell her to stop, to cancel the active task. Tasks work on nearby targets and finish when their current batch is complete or no suitable targets remain. Active task progress is temporary: it is not saved across unloading or restarting the world.
+
+## Memories
+
+Open her inventory with **Shift + right-click**, then press **Memories** above the inventory panels to browse what she has remembered.
+
+The memory viewer has four filters:
+
+- **All** — every stored memory.
+- **Experiences** — notable things you have done together, such as exploring, building or fighting.
+- **Facts** — durable information and preferences learned from conversation.
+- **Relationship** — relationship events, including gifts and other meaningful interactions.
+
+Memories are collected from two sources: important game events can be recorded directly, while the configured chat model periodically extracts durable facts, experiences and relationship details from conversation. She does not save every line of chat as a permanent memory.
+
+Conversation summarization normally runs after **10 messages**. For a long exchange it can run earlier once there are at least **6 messages** and the conversation exceeds **6,000 characters**. The newest **4 messages** are kept as short-term context; older complete exchanges are summarized into an updated long-term summary. If summarization fails, the messages are kept so they can be tried again later.
+
+Long-term memories are saved with the Kitsune, so they persist when she is stored in a Soul Gem or the world is reloaded. The memory store has a bounded capacity of **128 entries**; older/lower-priority entries may be pruned as it fills. The viewer shows the stored entries with their category and importance, and lets you page through the results.
 
 ## Mood
 Her mood goes **Hostile → Cold → Neutral → Warm → Devoted**. You can see it in her inventory.
