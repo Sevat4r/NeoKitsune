@@ -130,5 +130,15 @@
     "screen.neokitsune.companion.task.wood.tooltip": "Chop connected trees with the axe in her main hand",
     "screen.neokitsune.companion.task.mine": "Mine",
     "screen.neokitsune.companion.task.mine.tooltip": "Mine nearby vanilla ores",
-    "message.neokitsune.task.started": "%s task started"
+    "message.neokitsune.task.started": "%s task started",
+    "screen.neokitsune.companion.memories": "Memories",
+    "screen.neokitsune.companion.memories.tooltip": "View what your companion remembers",
+    "screen.neokitsune.memories.title": "Long-term Memories",
+    "screen.neokitsune.memories.all": "All",
+    "screen.neokitsune.memories.episodic": "Experiences",
+    "screen.neokitsune.memories.semantic": "Facts",
+    "screen.neokitsune.memories.relationship": "Relationship",
+    "screen.neokitsune.memories.empty": "No memories in this category yet.",
+    "screen.neokitsune.memories.page": "Page %s / %s",
+    "screen.neokitsune.memories.back": "Back"
 }
