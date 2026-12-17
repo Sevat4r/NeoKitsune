@@ -40,6 +40,14 @@ public final class IntentClassifier {
     /** How the training data masks the companion's name, since names differ per pack. */
     private static final String NAME_MASK = "<name>";
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern TASK_REQUEST_PREFIX = Pattern.compile(
+            "^(?:hey\\s+)?(?:kitsune[, ]+)?(?:please\\s+)?(?:(?:can|could|would|will) you(?: please)?|i want you to|i need you to|go|start|begin|please)\\s+");
+    private static final Pattern FARM_REQUEST = Pattern.compile(
+            "\\b(farm(?:ing)?|harvest(?:ing)?|plant crops|tend (?:the )?farm)\\b");
+    private static final Pattern WOOD_REQUEST = Pattern.compile(
+            "\\b(woodcutting|chop|cut down|fell|gather|collect)\\b.*\\b(wood|tree|trees|logs?)\\b");
+    private static final Pattern MINE_REQUEST = Pattern.compile(
+            "\\b(mine|mining|dig for ores?|gather ores?)\\b");
     private static final double TEMPERATURE = 0.0;
     private static final int MAX_TOKENS = 8;
 
@@ -102,7 +110,14 @@ public final class IntentClassifier {
      */
     public static CompletableFuture<Intent> classify(String playerText, @Nullable String companionSaid,
                                                      @Nullable String name) {
+        Intent directTask = classifyTaskRequest(playerText);
+        if (directTask != Intent.NONE) {
+            return CompletableFuture.completedFuture(directTask);
+        }
         String model = Config.INTENT_MODEL.get();
+        if (disabled || model.isBlank()) {
+            return CompletableFuture.completedFuture(Intent.NONE);
+        }
         List<ChatMessage> request = List.of(
                 new ChatMessage("system", SYSTEM_PROMPT),
                 new ChatMessage("user", buildUserText(mask(playerText, name), mask(companionSaid, name))));
@@ -118,6 +133,21 @@ public final class IntentClassifier {
                 });
     }
 
+    /**
+     * Task commands are recognized locally so an older fine-tuned intent model cannot
+     * suppress new task labels simply because it was trained before they existed.
+     */
+    private static Intent classifyTaskRequest(String text) {
+        String normalized = clean(text).toLowerCase(Locale.ROOT);
+        String action = TASK_REQUEST_PREFIX.matcher(normalized).replaceFirst("");
+        boolean imperative = !action.equals(normalized)
+                || normalized.matches("^(?:farm(?:ing)?|harvest(?:ing)?|plant crops|chop|cut down|fell|woodcutting|mine|mining)\\b.*");
+        if (!imperative) return Intent.NONE;
+        if (FARM_REQUEST.matcher(action).find()) return Intent.FARM;
+        if (WOOD_REQUEST.matcher(action).find() || action.matches("^(?:chop|cut down|fell)\\b.*")) return Intent.WOOD;
+        if (MINE_REQUEST.matcher(action).find()) return Intent.MINE;
+        return Intent.NONE;
+    }
     /** Same as build_user_text in common.py. */
     static String buildUserText(String text, @Nullable String context) {
         String cleaned = clean(text);
