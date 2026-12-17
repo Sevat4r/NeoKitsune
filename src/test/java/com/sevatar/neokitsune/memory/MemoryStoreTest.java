@@ -147,6 +147,15 @@ class MemoryStoreTest {
     }
 
     @Test
+    void latestConversationSummaryIsAlwaysIncludedInPromptContext() {
+        MemoryStore memories = new MemoryStore();
+        memories.remember(MemoryType.EPISODIC, "We built a garden near the cottage.",
+                "conversation_summary", 3, 100L);
+
+        assertTrue(memories.formatContext("unrelated question", 3).contains("We built a garden"));
+    }
+
+    @Test
     void blankMemoryIsRejected() {
         MemoryStore memories = new MemoryStore();
         assertThrows(IllegalArgumentException.class,
