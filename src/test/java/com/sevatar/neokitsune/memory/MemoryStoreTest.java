@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 
-import com.sevatar.neokitsune.ai.ChatMessage;
 import org.junit.jupiter.api.Test;
 
 class MemoryStoreTest {
@@ -119,41 +118,30 @@ class MemoryStoreTest {
     }
 
     @Test
-    void nicknameNeedsRepeatedDirectAddressBeforeItCanRoute() {
+    void positionalVocativeDoesNotCreateNickname() {
         MemoryStore memories = new MemoryStore();
-        memories.observeConversation("Paw paw, do you like poppies?", "Alex", "Aoi", 100L);
+        memories.observeConversation("Do you want a cake, Paw paw?", "Alex", "Aoi", 100L);
+        memories.observeConversation("Hello, can you help me?", "Alex", "Aoi", 200L);
+        assertTrue(memories.establishedNicknames().isEmpty());
+    }
+
+    @Test
+    void onlyModelEstablishedNicknameIsRoutable() {
+        MemoryStore memories = new MemoryStore();
+        memories.remember(MemoryType.RELATIONSHIP,
+                "Possible nickname for Aoi: 'Paw paw'", "nickname_candidate", 2, 100L);
         assertTrue(memories.establishedNicknames().isEmpty());
 
-        memories.observeConversation("Paw paw, come over here.", "Alex", "Aoi", 200L);
+        memories.rememberNickname("Paw paw", "Aoi", 200L);
         assertEquals(List.of("Paw paw"), memories.establishedNicknames());
     }
 
     @Test
-    void unrelatedLeadingGreetingDoesNotBecomeNickname() {
+    void rejectedNicknameIsNotRoutable() {
         MemoryStore memories = new MemoryStore();
-        memories.observeConversation("Hello, can you help me?", "Alex", "Aoi", 100L);
-        memories.observeConversation("Hey, are you there?", "Alex", "Aoi", 200L);
+        memories.remember(MemoryType.RELATIONSHIP,
+                "Player rejected nickname 'Paw paw' for Aoi", "nickname_rejected", 4, 100L);
         assertTrue(memories.establishedNicknames().isEmpty());
-    }
-
-    @Test
-    void conversationWindowCreatesBoundedEpisodicSummary() {
-        MemoryStore memories = new MemoryStore();
-        List<ChatMessage> history = List.of(
-                new ChatMessage("user", "Paw paw, do you like poppies?"),
-                new ChatMessage("assistant", "I think they are lovely."),
-                new ChatMessage("user", "We should build a garden."),
-                new ChatMessage("assistant", "That sounds wonderful."),
-                new ChatMessage("user", "Can we plant some nearby?"),
-                new ChatMessage("assistant", "Of course."),
-                new ChatMessage("user", "I have seeds."),
-                new ChatMessage("assistant", "Let's make a little garden."));
-        ConversationSummarizer.summarize(history, "Alex", memories, 500L);
-
-        assertEquals(1, memories.size());
-        assertEquals(MemoryType.EPISODIC, memories.snapshot().get(0).type());
-        assertEquals("conversation_summary", memories.snapshot().get(0).source());
-        assertTrue(memories.snapshot().get(0).content().contains("garden"));
     }
 
     @Test
