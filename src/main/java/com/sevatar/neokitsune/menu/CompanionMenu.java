@@ -77,7 +77,7 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int ORDER_PANEL_Y = PANEL_HEIGHT + 2;
     public static final int ORDER_PANEL_HEIGHT = 69;
     public static final int TASK_PANEL_Y = ORDER_PANEL_Y;
-    public static final int TASK_PANEL_HEIGHT = 83;
+    public static final int TASK_PANEL_HEIGHT = ORDER_PANEL_HEIGHT;
     public static final int GIFT_SLOT_X = GIFT_PANEL_X + (PANEL_WIDTH - 16) / 2;
     public static final int GIFT_SLOT_Y = 20;
 
