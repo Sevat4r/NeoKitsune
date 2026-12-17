@@ -21,6 +21,24 @@ class MemoryStoreTest {
     }
 
     @Test
+    void explicitNegativePreferenceIsStoredAsDislike() {
+        MemoryStore memories = new MemoryStore();
+        memories.observeConversation("I don't like cobblestone walls.", "Alex", 150L);
+
+        assertEquals(1, memories.size());
+        assertTrue(memories.snapshot().get(0).content().contains("dislikes cobblestone walls"));
+    }
+
+    @Test
+    void unrelatedMemoriesAreNotReturned() {
+        MemoryStore memories = new MemoryStore();
+        memories.remember(MemoryType.SEMANTIC, "Alex prefers spruce wood", "conversation", 4, 10L);
+
+        assertTrue(memories.retrieve("nether fortress", 5).isEmpty());
+        assertEquals("", memories.formatContext("nether fortress", 5));
+    }
+
+    @Test
     void sharedExperienceCreatesEpisodicMemory() {
         MemoryStore memories = new MemoryStore();
         memories.observeConversation("We explored an ancient city together.", "Alex", 200L);
