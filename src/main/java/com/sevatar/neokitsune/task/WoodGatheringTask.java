@@ -220,7 +220,7 @@ public final class WoodGatheringTask extends BlockGatherTask {
 
         // Mirror the vanilla player per-tick block damage calculation.
         float speed = axe.getDestroySpeed(state);
-        int efficiency = EnchantmentHelper.getItemEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.getHolderOrThrow(Enchantments.EFFICIENCY), axe);
+        int efficiency = EnchantmentHelper.getTagEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.getHolderOrThrow(Enchantments.EFFICIENCY), axe);
         if (speed > 1.0F && efficiency > 0) {
             speed += efficiency * efficiency + 1.0F;
         }
@@ -241,7 +241,7 @@ public final class WoodGatheringTask extends BlockGatherTask {
         if (!kitsune.onGround()) speed *= 0.2F;
         if (kitsune.isEyeInFluid(FluidTags.WATER)) {
             ItemStack helmet = kitsune.getItemBySlot(EquipmentSlot.HEAD);
-            int aquaAffinity = EnchantmentHelper.getItemEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.getHolderOrThrow(Enchantments.AQUA_AFFINITY), helmet);
+            int aquaAffinity = EnchantmentHelper.getTagEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.getHolderOrThrow(Enchantments.AQUA_AFFINITY), helmet);
             if (aquaAffinity <= 0) speed *= 0.2F;
         }
 
