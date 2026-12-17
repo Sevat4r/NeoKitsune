@@ -15,7 +15,6 @@ import com.sevatar.neokitsune.item.ModDataComponents;
 import com.sevatar.neokitsune.mood.MoodBand;
 import com.sevatar.neokitsune.task.TaskScheduler;
 import com.sevatar.neokitsune.task.FarmingTask;
-import com.sevatar.neokitsune.task.HarvestingTask;
 import com.sevatar.neokitsune.task.WoodGatheringTask;
 import com.sevatar.neokitsune.task.MiningTask;
 
@@ -60,7 +59,6 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int BUTTON_STAY = 3;
     public static final int BUTTON_STOP = 4;
     public static final int BUTTON_FARM = 5;
-    public static final int BUTTON_HARVEST = 6;
     public static final int BUTTON_GATHER_WOOD = 7;
     public static final int BUTTON_MINE = 8;
 
@@ -287,7 +285,6 @@ public class CompanionMenu extends AbstractContainerMenu {
                 && this.kitsune.isOwnedBy(taskPlayer)) {
             com.sevatar.neokitsune.task.CompanionTask task = switch (id) {
                 case BUTTON_FARM -> new FarmingTask();
-                case BUTTON_HARVEST -> new HarvestingTask();
                 case BUTTON_GATHER_WOOD -> new WoodGatheringTask();
                 case BUTTON_MINE -> new MiningTask();
                 default -> null;
