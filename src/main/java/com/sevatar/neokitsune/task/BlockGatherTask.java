@@ -74,7 +74,8 @@ public abstract class BlockGatherTask extends CompanionTask {
             return;
         }
 
-        progress += Math.max(0.01F, state.getDestroyProgress(kitsune, level, target));
+        float hardness = state.getDestroySpeed(level, target);
+        progress += hardness <= 0.0F ? 1.0F : Math.max(0.001F, 1.0F / (hardness * 30.0F));
         if (progress >= 1.0F) {
             BlockPos broken = target;
             if (level.destroyBlock(broken, true, kitsune)) {
