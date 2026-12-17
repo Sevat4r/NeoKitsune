@@ -268,9 +268,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
                 this.width / 2, y + 8, LABEL_COLOR);
 
         drawMemoryFilter(graphics, x + 7, y + 25, 30, "All", null);
-        drawMemoryFilter(graphics, x + 40, y + 25, 78, "Experiences", MemoryType.EPISODIC);
-        drawMemoryFilter(graphics, x + 121, y + 25, 40, "Facts", MemoryType.SEMANTIC);
-        drawMemoryFilter(graphics, x + 164, y + 25, 76, "Relationship", MemoryType.RELATIONSHIP);
+        drawMemoryFilter(graphics, x + 40, y + 25, 94, "Experiences", MemoryType.EPISODIC);
+        drawMemoryFilter(graphics, x + 137, y + 25, 40, "Facts", MemoryType.SEMANTIC);
+        drawMemoryFilter(graphics, x + 180, y + 25, 60, "Relationship", MemoryType.RELATIONSHIP);
 
         List<MemoryEntry> entries = filteredMemories();
         if (entries.isEmpty()) {
@@ -333,9 +333,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             int localY = (int) mouseY - y;
             if (localY >= 25 && localY < 41) {
                 if (localX >= 7 && localX < 37) this.selectedMemoryType = null;
-                else if (localX >= 40 && localX < 118) this.selectedMemoryType = MemoryType.EPISODIC;
-                else if (localX >= 121 && localX < 161) this.selectedMemoryType = MemoryType.SEMANTIC;
-                else if (localX >= 164 && localX < 240) this.selectedMemoryType = MemoryType.RELATIONSHIP;
+                else if (localX >= 40 && localX < 134) this.selectedMemoryType = MemoryType.EPISODIC;
+                else if (localX >= 137 && localX < 177) this.selectedMemoryType = MemoryType.SEMANTIC;
+                else if (localX >= 180 && localX < 240) this.selectedMemoryType = MemoryType.RELATIONSHIP;
                 this.memoryPage = 0;
                 return true;
             }
