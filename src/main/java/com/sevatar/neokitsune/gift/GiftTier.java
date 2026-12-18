@@ -9,11 +9,11 @@ import javax.annotation.Nullable;
  * so one character can love what another hates.
  */
 public enum GiftTier {
-    LOVED(12, "loved"),
-    LIKED(6, "liked"),
-    NEUTRAL(2, "didn't care much about"),
-    DISLIKED(-5, "disliked"),
-    HATED(-10, "hated");
+    LOVED(3, "loved"),
+    LIKED(2, "liked"),
+    NEUTRAL(1, "didn't care much about"),
+    DISLIKED(-2, "disliked"),
+    HATED(-3, "hated");
 
     /** Lowercase name used in gifts.json and translation keys. */
     public final String key;
